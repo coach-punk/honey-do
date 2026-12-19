@@ -9,7 +9,7 @@ interface PaperSheetProps {
   onAddSection: () => void;
   onUpdateSectionTitle: (sectionId: string, title: string) => void;
   onDeleteSection: (sectionId: string) => void;
-  onAddTask: (sectionId: string, text?: string) => void;
+  onAddTask: (sectionId: string, text?: string) => string | void;
   onUpdateTask: (sectionId: string, taskId: string, updates: Partial<TaskItem>) => void;
   onDeleteTask: (sectionId: string, taskId: string) => void;
   onUpdateBlankLines: (sectionId: string, count: number) => void;

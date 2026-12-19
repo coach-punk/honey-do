@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import type {
   HoneyDoList,
   PaperSize,
@@ -11,6 +11,7 @@ import type {
 } from "./types";
 import { DEFAULT_LISTS, createNewList } from "./defaultLists";
 import { cloneListWithFreshIds, duplicateList, newId, reassignImportedLists } from "./utils/ids";
+import { loadSavedHoneyDoLists, persistHoneyDoLists } from "./utils/parseLists";
 import { Sidebar } from "./components/Sidebar";
 import { Toolbar } from "./components/Toolbar";
 import { PaperSheet } from "./components/PaperSheet";
@@ -18,22 +19,20 @@ import { ExportImportModal } from "./components/ExportImportModal";
 import { TodoMvcControls } from "./components/TodoMvcControls";
 
 const STORAGE_KEY_LISTS = "honeydo_lists_storage_v1";
+const STORAGE_KEY_LISTS_CORRUPT_BACKUP = "honeydo_lists_storage_v1_corrupt_backup";
 const STORAGE_KEY_ACTIVE = "honeydo_active_list_id_v1";
 
 export function App() {
   // LocalStorage initialization
-  const [lists, setLists] = useState<HoneyDoList[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_LISTS);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {
-      console.error("Failed to load lists from localStorage", e);
-    }
-    return DEFAULT_LISTS;
-  });
+  const [initialLoad] = useState(() =>
+    loadSavedHoneyDoLists(localStorage, STORAGE_KEY_LISTS, DEFAULT_LISTS),
+  );
+  const corruptRawRef = useRef<string | null>(initialLoad.corruptRaw);
+  const corruptFallbackListsRef = useRef<HoneyDoList[] | null>(
+    initialLoad.corruptRaw !== null ? initialLoad.lists : null,
+  );
+
+  const [lists, setLists] = useState<HoneyDoList[]>(() => initialLoad.lists);
 
   const [activeListId, setActiveListId] = useState<string>(() => {
     try {
@@ -51,10 +50,21 @@ export function App() {
 
   // Sync lists to localStorage
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_LISTS, JSON.stringify(lists));
-    } catch (e) {
-      console.error("Failed to persist lists to localStorage", e);
+    if (corruptFallbackListsRef.current === lists) {
+      return;
+    }
+    corruptFallbackListsRef.current = null;
+    const corruptRaw = corruptRawRef.current;
+
+    const { backupWritten, listsWritten } = persistHoneyDoLists(
+      localStorage,
+      STORAGE_KEY_LISTS,
+      lists,
+      corruptRaw !== null ? { key: STORAGE_KEY_LISTS_CORRUPT_BACKUP, raw: corruptRaw } : undefined,
+    );
+
+    if (backupWritten || listsWritten) {
+      corruptRawRef.current = null;
     }
   }, [lists]);
 
@@ -66,17 +76,6 @@ export function App() {
       console.error("Failed to persist active id", e);
     }
   }, [activeListId]);
-
-  // Keyboard shortcut: Cmd+P / Ctrl+P
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "p") {
-        // Allow default browser print dialog
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
 
   const activeList = lists.find((l) => l.id === activeListId) || lists[0];
 
@@ -225,8 +224,8 @@ export function App() {
     updateActiveList({ sections: updated });
   };
 
-  const handleAddTask = (sectionId: string, text = "") => {
-    if (!activeList) return;
+  const handleAddTask = (sectionId: string, text = ""): string | undefined => {
+    if (!activeList) return undefined;
     const newTask: TaskItem = {
       id: newId("t"),
       text,
@@ -237,6 +236,7 @@ export function App() {
       sec.id === sectionId ? { ...sec, tasks: [...sec.tasks, newTask] } : sec,
     );
     updateActiveList({ sections: updated });
+    return newTask.id;
   };
 
   const handleUpdateTask = (sectionId: string, taskId: string, updates: Partial<TaskItem>) => {

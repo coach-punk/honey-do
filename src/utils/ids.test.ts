@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { DEFAULT_LISTS, createNewList } from "../defaultLists";
 import type { HoneyDoList } from "../types";
 import { duplicateList, mergeImportedLists, newId } from "./ids";
+import { parseHoneyDoLists } from "./parseLists";
 import { importFromTodoTxt } from "./todotxt";
 
 function collectAllIds(lists: HoneyDoList[]) {
@@ -36,9 +37,11 @@ describe("newId", () => {
 describe("ID uniqueness on import and duplicate", () => {
   it("importing JSON.stringify(DEFAULT_LISTS) into state holding DEFAULT_LISTS produces strictly unique list, section, and task IDs", () => {
     const exported = JSON.stringify(DEFAULT_LISTS);
-    const parsed = JSON.parse(exported) as HoneyDoList[];
+    const parsed = parseHoneyDoLists(exported);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
 
-    const { lists, activeListId } = mergeImportedLists(DEFAULT_LISTS, parsed);
+    const { lists, activeListId } = mergeImportedLists(DEFAULT_LISTS, parsed.lists);
 
     expect(lists).toHaveLength(DEFAULT_LISTS.length * 2);
     expect(lists[0].id).toBe(activeListId);
