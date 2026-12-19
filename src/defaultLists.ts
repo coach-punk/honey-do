@@ -1,4 +1,5 @@
-import type { HoneyDoList } from './types';
+import type { HoneyDoList } from "./types";
+import { newId } from "./utils/ids";
 
 export const DEFAULT_LISTS: HoneyDoList[] = [
   {
@@ -102,30 +103,30 @@ export const DEFAULT_LISTS: HoneyDoList[] = [
   },
 ];
 
-export function createNewList(title: string = 'HONEY-DO LIST'): HoneyDoList {
+export function createNewList(title: string = "HONEY-DO LIST"): HoneyDoList {
   return {
-    id: 'list-' + Math.random().toString(36).substring(2, 9),
+    id: newId("list"),
     title,
-    subtitle: 'Tasks & Projects',
-    assignedTo: '',
-    assignedBy: '',
-    targetDate: '',
-    paperSize: 'letter',
-    layoutMode: 'full-page',
-    columns: '2',
-    printContentMode: 'filled',
+    subtitle: "Tasks & Projects",
+    assignedTo: "",
+    assignedBy: "",
+    targetDate: "",
+    paperSize: "letter",
+    layoutMode: "full-page",
+    columns: "2",
+    printContentMode: "filled",
     createdAt: Date.now(),
     updatedAt: Date.now(),
     sections: [
       {
-        id: 'sec-' + Math.random().toString(36).substring(2, 9),
-        title: 'Priority Tasks',
+        id: newId("sec"),
+        title: "Priority Tasks",
         blankLinesCount: 4,
         tasks: [],
       },
       {
-        id: 'sec-' + Math.random().toString(36).substring(2, 9),
-        title: 'General Maintenance',
+        id: newId("sec"),
+        title: "General Maintenance",
         blankLinesCount: 4,
         tasks: [],
       },

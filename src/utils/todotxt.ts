@@ -1,4 +1,5 @@
 import type { HoneyDoList, TaskItem, TaskSection } from "../types";
+import { newId } from "./ids";
 
 /**
  * Normalizes section title to a clean Todo.txt project name (+ProjectName).
@@ -205,7 +206,7 @@ export function importFromTodoTxt(
     }
 
     const taskItem: TaskItem = {
-      id: "task-" + Math.random().toString(36).substring(2, 9),
+      id: newId("task"),
       text: taskText || "Untitled task",
       completed,
       priority,
@@ -224,7 +225,7 @@ export function importFromTodoTxt(
   const sections: TaskSection[] = [];
   sectionMap.forEach((tasks, title) => {
     sections.push({
-      id: "sec-" + Math.random().toString(36).substring(2, 9),
+      id: newId("sec"),
       title,
       tasks,
       blankLinesCount: 2,
@@ -233,7 +234,7 @@ export function importFromTodoTxt(
 
   if (sections.length === 0) {
     sections.push({
-      id: "sec-" + Math.random().toString(36).substring(2, 9),
+      id: newId("sec"),
       title: "GENERAL TASKS",
       tasks: [],
       blankLinesCount: 4,
@@ -242,7 +243,7 @@ export function importFromTodoTxt(
 
   const now = Date.now();
   return {
-    id: "list-" + Math.random().toString(36).substring(2, 9),
+    id: newId("list"),
     title: listTitle,
     subtitle,
     assignedTo,
