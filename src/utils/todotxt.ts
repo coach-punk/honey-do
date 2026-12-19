@@ -1,4 +1,5 @@
 import type { HoneyDoList, TaskItem, TaskSection } from "../types";
+import { newId } from "./ids";
 import { isCompletedSignifier, isTaskDone } from "./taskStatus";
 
 /**
@@ -164,7 +165,7 @@ export function importFromTodoTxt(
 
   const createSection = (title: string, blankLinesCount = 2): TaskSection => {
     const section: TaskSection = {
-      id: "sec-" + Math.random().toString(36).substring(2, 9),
+      id: newId("sec"),
       title,
       tasks: [],
       blankLinesCount,
@@ -322,7 +323,7 @@ export function importFromTodoTxt(
     }
 
     const taskItem: TaskItem = {
-      id: "task-" + Math.random().toString(36).substring(2, 9),
+      id: newId("task"),
       text: taskText || "Untitled task",
       completed,
       priority,
@@ -340,7 +341,7 @@ export function importFromTodoTxt(
 
   if (sections.length === 0) {
     sections.push({
-      id: "sec-" + Math.random().toString(36).substring(2, 9),
+      id: newId("sec"),
       title: defaultSectionTitle,
       tasks: [],
       blankLinesCount: 4,
@@ -349,7 +350,7 @@ export function importFromTodoTxt(
 
   const now = Date.now();
   return {
-    id: "list-" + Math.random().toString(36).substring(2, 9),
+    id: newId("list"),
     title: listTitle,
     subtitle,
     assignedTo,
