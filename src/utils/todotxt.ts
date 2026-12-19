@@ -1,29 +1,22 @@
 import type { HoneyDoList, TaskItem, TaskSection } from "../types";
 
 /**
- * Normalizes section title to a clean Todo.txt project name (+ProjectName).
- * e.g., "GARAGE & WORKSHOP" -> "Garage_Workshop"
+ * Normalizes a section title to a valid Todo.txt project tag (+ProjectTag)
+ * while preserving casing and keeping "&" distinct from "and".
+ * e.g., "Yard & Exterior" -> "Yard_&_Exterior"
  */
 export function titleToProjectTag(title: string): string {
-  const cleaned = title
-    .trim()
-    .replace(/&/g, "and")
-    .replace(/[^\w\s-]/g, "")
-    .split(/\s+/)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join("_");
+  const cleaned = title.trim().replace(/^\++/, "").replace(/\s+/g, "_");
   return cleaned || "General";
 }
 
 /**
- * Converts a Todo.txt project name back to human readable section title.
- * e.g., "Garage_Workshop" -> "GARAGE & WORKSHOP" or "Garage Workshop"
+ * Converts a Todo.txt project tag back to a human-readable section title
+ * without forcing uppercase or rewriting "and" to "&".
+ * e.g., "Garage_Workshop" -> "Garage Workshop"
  */
 export function projectTagToTitle(tag: string): string {
-  return tag
-    .replace(/_/g, " ")
-    .replace(/\band\b/gi, "&")
-    .toUpperCase();
+  return tag.replace(/_/g, " ").trim() || "General";
 }
 
 /**
@@ -38,40 +31,49 @@ function formatDate(timestamp: number | Date = new Date()): string {
 }
 
 /**
- * Exports a HoneyDoList into standard Todo.txt plain text.
+ * Exports a HoneyDoList into standard Todo.txt plain text with readable
+ * comment metadata so Honey-Do round-trips losslessly.
  */
 export function exportToTodoTxt(list: HoneyDoList): string {
   const lines: string[] = [];
   const today = formatDate();
 
-  // Header comment for context
+  // Header comments for context and lossless round-trip metadata
   lines.push(`# Honey-Do: ${list.title}`);
   if (list.subtitle) lines.push(`# Subtitle: ${list.subtitle}`);
   if (list.assignedTo) lines.push(`# Assigned To: ${list.assignedTo}`);
+  if (list.assignedBy) lines.push(`# Assigned By: ${list.assignedBy}`);
   if (list.targetDate) lines.push(`# Target Date: ${list.targetDate}`);
-  lines.push("");
 
   list.sections.forEach((section) => {
+    lines.push("");
+    lines.push(`# Section: ${section.title} | blank-lines: ${section.blankLinesCount}`);
+
     const projectTag = titleToProjectTag(section.title);
 
     section.tasks.forEach((task) => {
       if (!task.text.trim()) return;
 
       const parts: string[] = [];
+      const isDone = task.completed || task.signifier === "completed";
 
       // 1. Completion marker & completion date
-      if (task.completed || task.signifier === "completed") {
+      if (isDone) {
         parts.push("x", today);
-      } else if (task.priority) {
-        // 2. Priority: (A), (B), etc.
+      }
+
+      // 2. Priority: (A), (B), etc. (preserved even for completed tasks)
+      if (task.priority) {
         const pri = task.priority.toUpperCase().replace(/[()]/g, "");
-        parts.push(`(${pri})`);
+        if (/^[A-Z]$/.test(pri)) {
+          parts.push(`(${pri})`);
+        }
       }
 
       // 3. Task text
       parts.push(task.text.trim());
 
-      // 4. Project (+ProjectName)
+      // 4. Section project tag (+ProjectName)
       parts.push(`+${projectTag}`);
 
       // 5. Contexts (@context)
@@ -87,8 +89,13 @@ export function exportToTodoTxt(list: HoneyDoList): string {
         parts.push(`due:${task.dueDate}`);
       }
 
-      // 7. BuJo signifier key-value if not default
-      if (task.signifier && task.signifier !== "todo" && task.signifier !== "completed") {
+      // 7. BuJo signifier key-value if non-default (also preserve explicit "todo" on priority A)
+      const normalizedPri = task.priority?.toUpperCase().replace(/[()]/g, "");
+      if (
+        task.signifier &&
+        task.signifier !== "completed" &&
+        (task.signifier !== "todo" || (!isDone && normalizedPri === "A"))
+      ) {
         parts.push(`bujo:${task.signifier}`);
       }
 
@@ -99,6 +106,34 @@ export function exportToTodoTxt(list: HoneyDoList): string {
   return lines.join("\n");
 }
 
+const VALID_SIGNIFIERS = new Set<NonNullable<TaskItem["signifier"]>>([
+  "migrated",
+  "scheduled",
+  "priority",
+  "note",
+  "todo",
+  "completed",
+]);
+
+function parseSectionComment(comment: string): { title: string; blankLinesCount: number } | null {
+  const match = comment.match(/^section:\s*(.*)$/i);
+  if (!match) return null;
+
+  let body = match[1].trim();
+  let blankLinesCount = 2;
+
+  const blankLinesMatch = body.match(/^(.*?)\s*\|\s*blank-lines:\s*(\d+)\s*$/i);
+  if (blankLinesMatch) {
+    body = blankLinesMatch[1].trim();
+    blankLinesCount = Number.parseInt(blankLinesMatch[2], 10);
+  }
+
+  return {
+    title: body || "General Tasks",
+    blankLinesCount,
+  };
+}
+
 /**
  * Parses raw Todo.txt content into a structured HoneyDoList.
  */
@@ -107,33 +142,66 @@ export function importFromTodoTxt(
   defaultTitle = "IMPORTED TODO.TXT LIST",
 ): HoneyDoList {
   const lines = rawText.split(/\r?\n/);
-  const sectionMap = new Map<string, TaskItem[]>();
-  const defaultSectionKey = "GENERAL TASKS";
+  const sections: TaskSection[] = [];
+  const sectionByTitle = new Map<string, TaskSection>();
+  const sectionByTag = new Map<string, TaskSection>();
+  const defaultSectionTitle = "General Tasks";
 
+  let hasHoneyDoHeader = false;
+  let hasExplicitSubtitle = false;
   let listTitle = defaultTitle;
   let subtitle = "Imported from Todo.txt";
   let assignedTo = "";
+  let assignedBy = "";
   let targetDate = "";
+  let currentSection: TaskSection | null = null;
+
+  const getOrCreateSection = (title: string, blankLinesCount = 2): TaskSection => {
+    const existing = sectionByTitle.get(title);
+    if (existing) return existing;
+
+    const section: TaskSection = {
+      id: "sec-" + Math.random().toString(36).substring(2, 9),
+      title,
+      tasks: [],
+      blankLinesCount,
+    };
+    sections.push(section);
+    sectionByTitle.set(title, section);
+    const tag = titleToProjectTag(title);
+    if (!sectionByTag.has(tag)) {
+      sectionByTag.set(tag, section);
+    }
+    return section;
+  };
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) continue;
 
-    // Parse header comments if any
+    // Parse header and section comments
     if (line.startsWith("#")) {
       const comment = line.replace(/^#+\s*/, "");
-      if (comment.toLowerCase().startsWith("honey-do:")) {
-        listTitle =
-          comment
-            .replace(/^honey-do:\s*/i, "")
-            .trim()
-            .toUpperCase() || listTitle;
-      } else if (comment.toLowerCase().startsWith("subtitle:")) {
-        subtitle = comment.replace(/^subtitle:\s*/i, "").trim() || subtitle;
-      } else if (comment.toLowerCase().startsWith("assigned to:")) {
-        assignedTo = comment.replace(/^assigned to:\s*/i, "").trim() || assignedTo;
-      } else if (comment.toLowerCase().startsWith("target date:")) {
-        targetDate = comment.replace(/^target date:\s*/i, "").trim() || targetDate;
+      const lower = comment.toLowerCase();
+      if (lower.startsWith("honey-do:")) {
+        hasHoneyDoHeader = true;
+        listTitle = comment.replace(/^honey-do:\s*/i, "").trim() || listTitle;
+      } else if (lower.startsWith("subtitle:")) {
+        hasExplicitSubtitle = true;
+        subtitle = comment.replace(/^subtitle:\s*/i, "").trim();
+      } else if (lower.startsWith("assigned to:")) {
+        assignedTo = comment.replace(/^assigned to:\s*/i, "").trim();
+      } else if (lower.startsWith("assigned by:")) {
+        assignedBy = comment.replace(/^assigned by:\s*/i, "").trim();
+      } else if (lower.startsWith("target date:")) {
+        targetDate = comment.replace(/^target date:\s*/i, "").trim();
+      } else {
+        const parsedSection = parseSectionComment(comment);
+        if (parsedSection) {
+          const section = getOrCreateSection(parsedSection.title, parsedSection.blankLinesCount);
+          section.blankLinesCount = parsedSection.blankLinesCount;
+          currentSection = section;
+        }
       }
       continue;
     }
@@ -144,7 +212,6 @@ export function importFromTodoTxt(
     const contexts: string[] = [];
     let dueDate: string | undefined = undefined;
     let signifier: TaskItem["signifier"] = undefined;
-    let projectTag: string | null = null;
 
     // Check completion: starts with "x "
     if (/^x\s+/i.test(remaining)) {
@@ -170,35 +237,72 @@ export function importFromTodoTxt(
       remaining = remaining.slice(creationMatch[0].length);
     }
 
-    // Extract tags from remaining string
+    // Extract tags from remaining string while preserving token order for extra +tags
     const tokens = remaining.split(/\s+/);
-    const textTokens: string[] = [];
+    const bodyTokens: string[] = [];
+    const projectTokenIndices: { bodyIndex: number; tag: string }[] = [];
 
     for (const token of tokens) {
       if (token.startsWith("+") && token.length > 1) {
-        if (!projectTag) {
-          projectTag = token.slice(1);
-        }
+        projectTokenIndices.push({ bodyIndex: bodyTokens.length, tag: token.slice(1) });
+        bodyTokens.push(token);
       } else if (token.startsWith("@") && token.length > 1) {
         contexts.push(token);
       } else if (token.toLowerCase().startsWith("due:")) {
         dueDate = token.slice(4);
+      } else if (token.toLowerCase().startsWith("pri:") && token.length === 5) {
+        const priVal = token.slice(4).toUpperCase();
+        if (!priority && /^[A-Z]$/.test(priVal)) {
+          priority = priVal;
+        }
       } else if (token.toLowerCase().startsWith("bujo:")) {
-        const val = token.slice(5) as TaskItem["signifier"];
-        if (
-          ["migrated", "scheduled", "priority", "note", "todo", "completed"].includes(val as string)
-        ) {
+        const val = token.slice(5) as NonNullable<TaskItem["signifier"]>;
+        if (VALID_SIGNIFIERS.has(val)) {
           signifier = val;
         }
       } else {
-        textTokens.push(token);
+        bodyTokens.push(token);
       }
     }
 
-    const taskText = textTokens.join(" ").trim();
-    if (!taskText && !projectTag) continue;
+    let targetSection: TaskSection;
+    let stripBodyIndex: number | null = null;
 
-    const sectionTitle = projectTag ? projectTagToTitle(projectTag) : defaultSectionKey;
+    if (currentSection) {
+      const currentTag = titleToProjectTag(currentSection.title);
+      let matchedCurrentIndex: number | null = null;
+      for (let i = projectTokenIndices.length - 1; i >= 0; i--) {
+        if (projectTokenIndices[i].tag === currentTag) {
+          matchedCurrentIndex = projectTokenIndices[i].bodyIndex;
+          break;
+        }
+      }
+
+      if (matchedCurrentIndex !== null) {
+        targetSection = currentSection;
+        stripBodyIndex = matchedCurrentIndex;
+      } else {
+        const knownMatch = projectTokenIndices.find((entry) => sectionByTag.has(entry.tag));
+        if (knownMatch) {
+          targetSection = sectionByTag.get(knownMatch.tag)!;
+          stripBodyIndex = knownMatch.bodyIndex;
+        } else {
+          targetSection = currentSection;
+        }
+      }
+    } else if (projectTokenIndices.length > 0) {
+      const firstProject = projectTokenIndices[0];
+      targetSection = getOrCreateSection(projectTagToTitle(firstProject.tag));
+      stripBodyIndex = firstProject.bodyIndex;
+    } else {
+      targetSection = getOrCreateSection(defaultSectionTitle);
+    }
+
+    const textTokens =
+      stripBodyIndex === null ? bodyTokens : bodyTokens.filter((_, idx) => idx !== stripBodyIndex);
+
+    const taskText = textTokens.join(" ").trim();
+    if (!taskText && projectTokenIndices.length === 0) continue;
 
     if (!signifier) {
       signifier = completed ? "completed" : priority === "A" ? "priority" : "todo";
@@ -214,27 +318,17 @@ export function importFromTodoTxt(
       signifier,
     };
 
-    if (!sectionMap.has(sectionTitle)) {
-      sectionMap.set(sectionTitle, []);
-    }
-    sectionMap.get(sectionTitle)!.push(taskItem);
+    targetSection.tasks.push(taskItem);
   }
 
-  // Build sections
-  const sections: TaskSection[] = [];
-  sectionMap.forEach((tasks, title) => {
-    sections.push({
-      id: "sec-" + Math.random().toString(36).substring(2, 9),
-      title,
-      tasks,
-      blankLinesCount: 2,
-    });
-  });
+  if (hasHoneyDoHeader && !hasExplicitSubtitle) {
+    subtitle = "";
+  }
 
   if (sections.length === 0) {
     sections.push({
       id: "sec-" + Math.random().toString(36).substring(2, 9),
-      title: "GENERAL TASKS",
+      title: defaultSectionTitle,
       tasks: [],
       blankLinesCount: 4,
     });
@@ -246,7 +340,7 @@ export function importFromTodoTxt(
     title: listTitle,
     subtitle,
     assignedTo,
-    assignedBy: "",
+    assignedBy,
     targetDate,
     sections,
     paperSize: "letter",
