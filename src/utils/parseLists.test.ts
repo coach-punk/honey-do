@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { DEFAULT_LISTS } from "../defaultLists";
 import type { HoneyDoList } from "../types";
-import { loadSavedHoneyDoLists, parseHoneyDoLists, type StorageLike } from "./parseLists";
+import {
+  loadSavedHoneyDoLists,
+  parseHoneyDoLists,
+  persistHoneyDoLists,
+  type StorageLike,
+} from "./parseLists";
 
 describe("parseHoneyDoLists", () => {
   it.each([
@@ -144,5 +149,30 @@ describe("loadSavedHoneyDoLists", () => {
 
     expect(loaded.lists).toEqual(DEFAULT_LISTS);
     expect(loaded.corruptRaw).toBeNull();
+  });
+
+  it("still persists updated lists if writing the corrupt backup throws", () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const data = new Map<string, string>([["honeydo_lists_storage_v1", '{"sections":"x"}']]);
+    const storage: StorageLike = {
+      getItem(key) {
+        return data.get(key) ?? null;
+      },
+      setItem(key, value) {
+        if (key === "honeydo_lists_storage_v1_corrupt_backup") {
+          throw new Error("QuotaExceededError");
+        }
+        data.set(key, value);
+      },
+    };
+
+    persistHoneyDoLists(storage, "honeydo_lists_storage_v1", DEFAULT_LISTS, {
+      key: "honeydo_lists_storage_v1_corrupt_backup",
+      raw: '{"sections":"x"}',
+    });
+
+    expect(storage.getItem("honeydo_lists_storage_v1")).toBe(JSON.stringify(DEFAULT_LISTS));
+    expect(storage.getItem("honeydo_lists_storage_v1_corrupt_backup")).toBeNull();
+    errorSpy.mockRestore();
   });
 });

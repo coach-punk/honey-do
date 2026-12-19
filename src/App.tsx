@@ -10,7 +10,7 @@ import type {
   TaskItem,
 } from "./types";
 import { DEFAULT_LISTS, createNewList } from "./defaultLists";
-import { loadSavedHoneyDoLists } from "./utils/parseLists";
+import { loadSavedHoneyDoLists, persistHoneyDoLists } from "./utils/parseLists";
 import { Sidebar } from "./components/Sidebar";
 import { Toolbar } from "./components/Toolbar";
 import { PaperSheet } from "./components/PaperSheet";
@@ -52,16 +52,16 @@ export function App() {
     if (corruptFallbackListsRef.current === lists) {
       return;
     }
-    try {
-      if (corruptRawRef.current !== null) {
-        localStorage.setItem(STORAGE_KEY_LISTS_CORRUPT_BACKUP, corruptRawRef.current);
-        corruptRawRef.current = null;
-        corruptFallbackListsRef.current = null;
-      }
-      localStorage.setItem(STORAGE_KEY_LISTS, JSON.stringify(lists));
-    } catch (e) {
-      console.error("Failed to persist lists to localStorage", e);
-    }
+    const corruptRaw = corruptRawRef.current;
+    corruptRawRef.current = null;
+    corruptFallbackListsRef.current = null;
+
+    persistHoneyDoLists(
+      localStorage,
+      STORAGE_KEY_LISTS,
+      lists,
+      corruptRaw !== null ? { key: STORAGE_KEY_LISTS_CORRUPT_BACKUP, raw: corruptRaw } : undefined,
+    );
   }, [lists]);
 
   // Sync active id to localStorage

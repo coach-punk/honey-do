@@ -204,3 +204,23 @@ export function loadSavedHoneyDoLists(
     return { lists: fallback, corruptRaw: null };
   }
 }
+
+export function persistHoneyDoLists(
+  storage: StorageLike,
+  storageKey: string,
+  lists: HoneyDoList[],
+  corruptBackup?: { key: string; raw: string },
+): void {
+  if (corruptBackup) {
+    try {
+      storage.setItem(corruptBackup.key, corruptBackup.raw);
+    } catch (e) {
+      console.error("Failed to back up corrupt localStorage data", e);
+    }
+  }
+  try {
+    storage.setItem(storageKey, JSON.stringify(lists));
+  } catch (e) {
+    console.error("Failed to persist lists to localStorage", e);
+  }
+}
