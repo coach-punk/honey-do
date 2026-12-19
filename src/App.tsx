@@ -233,8 +233,8 @@ export function App() {
     updateActiveList({ sections: updated });
   };
 
-  const handleAddTask = (sectionId: string, text = "") => {
-    if (!activeList) return;
+  const handleAddTask = (sectionId: string, text = ""): string | undefined => {
+    if (!activeList) return undefined;
     const newTask: TaskItem = {
       id: "t-" + Math.random().toString(36).substring(2, 9),
       text,
@@ -245,6 +245,7 @@ export function App() {
       sec.id === sectionId ? { ...sec, tasks: [...sec.tasks, newTask] } : sec,
     );
     updateActiveList({ sections: updated });
+    return newTask.id;
   };
 
   const handleUpdateTask = (sectionId: string, taskId: string, updates: Partial<TaskItem>) => {
