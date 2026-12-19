@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import type { HoneyDoList } from '../types';
+import React, { useState } from "react";
+import type { HoneyDoList } from "../types";
+import { isTaskDone } from "../utils/taskStatus";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -116,7 +117,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {lists.map((list) => {
           const totalTasks = list.sections.reduce((acc, s) => acc + s.tasks.length, 0);
           const completedTasks = list.sections.reduce(
-            (acc, s) => acc + s.tasks.filter((t) => t.completed).length,
+            (acc, s) => acc + s.tasks.filter(isTaskDone).length,
             0
           );
           const isActive = list.id === activeListId;

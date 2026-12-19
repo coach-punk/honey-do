@@ -10,6 +10,7 @@ export default defineConfig({
   lint: {
     plugins: ["react", "typescript", "oxc"],
     rules: {
+      "honey-do/no-inline-completed-check": "error",
       "react/rules-of-hooks": "error",
       "react/only-export-components": [
         "warn",
@@ -27,6 +28,10 @@ export default defineConfig({
       {
         name: "vite-plus",
         specifier: "vite-plus/oxlint-plugin",
+      },
+      {
+        name: "honey-do",
+        specifier: "./lint/no-inline-completed-check.mjs",
       },
     ],
   },

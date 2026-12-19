@@ -1,4 +1,5 @@
 import type { HoneyDoList, TaskItem, TaskSection } from "../types";
+import { isCompletedSignifier, isTaskDone } from "./taskStatus";
 
 /**
  * Normalizes section title to a clean Todo.txt project name (+ProjectName).
@@ -60,7 +61,7 @@ export function exportToTodoTxt(list: HoneyDoList): string {
       const parts: string[] = [];
 
       // 1. Completion marker & completion date
-      if (task.completed || task.signifier === "completed") {
+      if (isTaskDone(task)) {
         parts.push("x", today);
       } else if (task.priority) {
         // 2. Priority: (A), (B), etc.
@@ -88,7 +89,7 @@ export function exportToTodoTxt(list: HoneyDoList): string {
       }
 
       // 7. BuJo signifier key-value if not default
-      if (task.signifier && task.signifier !== "todo" && task.signifier !== "completed") {
+      if (task.signifier && task.signifier !== "todo" && !isCompletedSignifier(task.signifier)) {
         parts.push(`bujo:${task.signifier}`);
       }
 
