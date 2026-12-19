@@ -13,6 +13,7 @@ export default defineConfig({
       "no-empty": "error",
       "no-empty-function": "error",
       "honey-do-noop/no-noop-block": "error",
+      "honey-do/no-raw-json-parse": "error",
       "react/rules-of-hooks": "error",
       "react/only-export-components": [
         "warn",
@@ -34,6 +35,10 @@ export default defineConfig({
       {
         name: "honey-do-noop",
         specifier: "./lint/no-noop-blocks.mjs",
+      },
+      {
+        name: "honey-do",
+        specifier: "./lint/no-raw-json-parse.mjs",
       },
     ],
   },
