@@ -73,7 +73,7 @@ const noInlineCompletedCheckRule = defineRule({
 
 export default definePlugin({
   meta: {
-    name: "honey-do",
+    name: "honey-do-completed",
   },
   rules: {
     "no-inline-completed-check": noInlineCompletedCheckRule,

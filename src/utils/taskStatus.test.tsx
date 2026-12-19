@@ -72,7 +72,9 @@ describe("isTaskDone", () => {
 
 describe("task completion consistency across components and export", () => {
   it("counts completed: false + signifier: 'completed' as done in Sidebar, TodoMvcControls, SectionBlock, and exportToTodoTxt", () => {
-    const noop = () => {};
+    const noop = () => {
+      return;
+    };
 
     const sidebarHtml = renderToStaticMarkup(
       <Sidebar

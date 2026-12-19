@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import type { HoneyDoList } from "../types";
+import { parseHoneyDoLists } from "../utils/parseLists";
 import { isTaskDone } from "../utils/taskStatus";
 import { exportToTodoTxt, importFromTodoTxt } from "../utils/todotxt";
 
@@ -93,27 +94,17 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
     const shouldParseAsJson = importFormat === "json" || (importFormat === "auto" && looksLikeJson);
 
     if (shouldParseAsJson) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed)) {
-          onImport(parsed);
-          onClose();
-          return;
-        } else if (parsed && typeof parsed === "object" && parsed.sections) {
-          onImport([parsed]);
-          onClose();
-          return;
-        } else {
-          setImportError("Invalid JSON structure. Must be a Honey-Do list object or array.");
-          return;
-        }
-      } catch {
-        if (importFormat === "json") {
-          setImportError("JSON syntax error. Please verify formatting.");
-          return;
-        }
-        // If auto mode failed JSON parse, fall through to Todo.txt
+      const result = parseHoneyDoLists(trimmed);
+      if (result.ok) {
+        onImport(result.lists);
+        onClose();
+        return;
       }
+      if (result.kind === "shape" || importFormat === "json") {
+        setImportError(result.error);
+        return;
+      }
+      // If auto mode failed JSON syntax parse, fall through to Todo.txt
     }
 
     // Parse as Todo.txt

@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import type {
   TaskSection,
   TaskItem,
@@ -10,6 +10,11 @@ import type {
 import { BujoBullet } from "./BujoBullet";
 import { isCompletedSignifier, isTaskDone } from "../utils/taskStatus";
 
+type PendingFocusTarget =
+  | { kind: "task-id"; taskId: string }
+  | { kind: "new-task"; previousTaskIds: ReadonlySet<string> }
+  | null;
+
 interface SectionBlockProps {
   section: TaskSection;
   printContentMode: PrintContentMode;
@@ -17,7 +22,7 @@ interface SectionBlockProps {
   taskFilter?: TaskFilter;
   onUpdateTitle: (title: string) => void;
   onDeleteSection: () => void;
-  onAddTask: (text?: string) => void;
+  onAddTask: (text?: string) => string | void;
   onUpdateTask: (taskId: string, updates: Partial<TaskItem>) => void;
   onDeleteTask: (taskId: string) => void;
   onUpdateBlankLines: (count: number) => void;
@@ -35,34 +40,51 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
   onDeleteTask,
   onUpdateBlankLines,
 }) => {
-  const taskInputsRef = useRef<{ [key: string]: HTMLInputElement | null }>({});
+  const taskInputsRef = useRef<Record<string, HTMLInputElement | null>>({});
+  const pendingFocusRef = useRef<PendingFocusTarget>(null);
 
-  const handleKeyDown = (
-    e: React.KeyboardEvent<HTMLInputElement>,
-    index: number,
-    task: TaskItem,
-  ) => {
+  // Filter tasks based on TodoMVC filter state
+  const visibleTasks = section.tasks.filter((task) => {
+    const isDone = isTaskDone(task);
+    if (taskFilter === "active") return !isDone;
+    if (taskFilter === "completed") return isDone;
+    return true;
+  });
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+
+    let targetId: string | null = null;
+    if (pending.kind === "task-id") {
+      targetId = pending.taskId;
+    } else {
+      const added = section.tasks.find((t) => !pending.previousTaskIds.has(t.id));
+      targetId = added?.id ?? null;
+    }
+
+    pendingFocusRef.current = null;
+
+    if (targetId) {
+      taskInputsRef.current[targetId]?.focus();
+    }
+  }, [section.tasks, taskFilter]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, task: TaskItem) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      onAddTask("");
-      setTimeout(() => {
-        const nextTasks = section.tasks;
-        if (nextTasks.length > index + 1) {
-          const nextId = nextTasks[index + 1]?.id;
-          if (nextId && taskInputsRef.current[nextId]) {
-            taskInputsRef.current[nextId]?.focus();
-          }
-        }
-      }, 50);
-    } else if (e.key === "Backspace" && task.text === "" && section.tasks.length > 0) {
+      const previousTaskIds = new Set(section.tasks.map((t) => t.id));
+      const createdId = onAddTask("");
+      pendingFocusRef.current =
+        typeof createdId === "string"
+          ? { kind: "task-id", taskId: createdId }
+          : { kind: "new-task", previousTaskIds };
+    } else if (e.key === "Backspace" && task.text === "" && visibleTasks.length > 0) {
       e.preventDefault();
+      const visibleIndex = visibleTasks.findIndex((t) => t.id === task.id);
+      const prevTaskId = visibleIndex > 0 ? visibleTasks[visibleIndex - 1]?.id : null;
+      pendingFocusRef.current = prevTaskId ? { kind: "task-id", taskId: prevTaskId } : null;
       onDeleteTask(task.id);
-      if (index > 0) {
-        const prevId = section.tasks[index - 1]?.id;
-        if (prevId && taskInputsRef.current[prevId]) {
-          taskInputsRef.current[prevId]?.focus();
-        }
-      }
     }
   };
 
@@ -84,14 +106,6 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
   const effectiveBlankCount = isBlankTemplate
     ? Math.max(section.blankLinesCount + section.tasks.length, 5)
     : section.blankLinesCount;
-
-  // Filter tasks based on TodoMVC filter state
-  const visibleTasks = section.tasks.filter((task) => {
-    const isDone = isTaskDone(task);
-    if (taskFilter === "active") return !isDone;
-    if (taskFilter === "completed") return isDone;
-    return true;
-  });
 
   return (
     <div className="sheet-section">
@@ -152,7 +166,7 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
       {/* Actual tasks (hidden when printContentMode === 'blank-template') */}
       {!isBlankTemplate && (
         <div className="task-list">
-          {visibleTasks.map((task, idx) => {
+          {visibleTasks.map((task) => {
             const isCompleted = isTaskDone(task);
             return (
               <div key={task.id} className={`task-row ${isCompleted ? "completed" : ""}`}>
@@ -176,13 +190,17 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
 
                 <input
                   ref={(el) => {
-                    taskInputsRef.current[task.id] = el;
+                    if (el) {
+                      taskInputsRef.current[task.id] = el;
+                    } else {
+                      delete taskInputsRef.current[task.id];
+                    }
                   }}
                   type="text"
                   className="task-text-input"
                   value={task.text}
                   onChange={(e) => onUpdateTask(task.id, { text: e.target.value })}
-                  onKeyDown={(e) => handleKeyDown(e, idx, task)}
+                  onKeyDown={(e) => handleKeyDown(e, task)}
                   placeholder="Enter task item..."
                 />
 
