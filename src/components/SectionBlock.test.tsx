@@ -74,12 +74,12 @@ function SectionHarness({
       section={section}
       printContentMode="filled"
       taskFilter={taskFilter}
-      onUpdateTitle={() => {}}
-      onDeleteSection={() => {}}
+      onUpdateTitle={ignoreSectionEvent}
+      onDeleteSection={ignoreSectionEvent}
       onAddTask={handleAddTask}
       onUpdateTask={handleUpdateTask}
       onDeleteTask={handleDeleteTask}
-      onUpdateBlankLines={() => {}}
+      onUpdateBlankLines={ignoreSectionEvent}
     />
   );
 }
@@ -96,6 +96,10 @@ function mountHarness(props: HarnessProps): HTMLDivElement {
 
 function getTaskInputs(host: HTMLElement): HTMLInputElement[] {
   return Array.from(host.querySelectorAll<HTMLInputElement>("input.task-text-input"));
+}
+
+function ignoreSectionEvent() {
+  return;
 }
 
 function pressKey(input: HTMLInputElement, key: string) {

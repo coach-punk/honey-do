@@ -10,6 +10,7 @@ import type {
   TaskItem,
 } from "./types";
 import { DEFAULT_LISTS, createNewList } from "./defaultLists";
+import { cloneListWithFreshIds, duplicateList, newId, reassignImportedLists } from "./utils/ids";
 import { loadSavedHoneyDoLists, persistHoneyDoLists } from "./utils/parseLists";
 import { Sidebar } from "./components/Sidebar";
 import { Toolbar } from "./components/Toolbar";
@@ -97,33 +98,32 @@ export function App() {
   const handleNewList = (templateType?: "blank" | "maintenance" | "weekend") => {
     let newList: HoneyDoList;
     if (templateType === "maintenance") {
-      newList = {
-        ...DEFAULT_LISTS[0],
-        id: "list-" + Math.random().toString(36).substring(2, 9),
+      const now = Date.now();
+      newList = cloneListWithFreshIds(DEFAULT_LISTS[0], {
         title: "HOME MAINTENANCE",
         subtitle: "Seasonal & Home Care",
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
+        createdAt: now,
+        updatedAt: now,
+      });
     } else if (templateType === "weekend") {
       newList = {
         ...createNewList("WEEKEND BLITZ"),
         subtitle: "Weekend Project Checklist",
         sections: [
           {
-            id: "sec-sat-am",
+            id: newId("sec"),
             title: "Saturday Morning",
             blankLinesCount: 4,
-            tasks: [{ id: "t-am1", text: "Hardware store run for supplies", completed: false }],
+            tasks: [{ id: newId("t"), text: "Hardware store run for supplies", completed: false }],
           },
           {
-            id: "sec-sat-pm",
+            id: newId("sec"),
             title: "Saturday Afternoon",
             blankLinesCount: 4,
             tasks: [],
           },
           {
-            id: "sec-sun",
+            id: newId("sec"),
             title: "Sunday Projects & Wrap-up",
             blankLinesCount: 4,
             tasks: [],
@@ -141,13 +141,7 @@ export function App() {
   const handleDuplicateList = (id: string) => {
     const target = lists.find((l) => l.id === id);
     if (!target) return;
-    const duplicated: HoneyDoList = {
-      ...structuredClone(target),
-      id: "list-" + Math.random().toString(36).substring(2, 9),
-      title: `${target.title} (Copy)`,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
+    const duplicated = duplicateList(target);
     setLists((prev) => [duplicated, ...prev]);
     setActiveListId(duplicated.id);
   };
@@ -200,12 +194,10 @@ export function App() {
   const handleAddSection = () => {
     if (!activeList) return;
     const newSection = {
-      id: "sec-" + Math.random().toString(36).substring(2, 9),
+      id: newId("sec"),
       title: "New Section",
       blankLinesCount: 3,
-      tasks: [
-        { id: "t-" + Math.random().toString(36).substring(2, 9), text: "", completed: false },
-      ],
+      tasks: [{ id: newId("t"), text: "", completed: false }],
     };
     updateActiveList({ sections: [...activeList.sections, newSection] });
   };
@@ -235,7 +227,7 @@ export function App() {
   const handleAddTask = (sectionId: string, text = ""): string | undefined => {
     if (!activeList) return undefined;
     const newTask: TaskItem = {
-      id: "t-" + Math.random().toString(36).substring(2, 9),
+      id: newId("t"),
       text,
       completed: false,
       signifier: "todo",
@@ -273,8 +265,9 @@ export function App() {
 
   const handleImportLists = (imported: HoneyDoList[]) => {
     if (!imported || imported.length === 0) return;
-    setLists((prev) => [...imported, ...prev]);
-    setActiveListId(imported[0].id);
+    const reassigned = reassignImportedLists(imported);
+    setLists((prev) => [...reassigned, ...prev]);
+    setActiveListId(reassigned[0].id);
   };
 
   if (!activeList) return null;
