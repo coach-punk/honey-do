@@ -152,6 +152,81 @@ describe("todo.txt round-trip export and import", () => {
     });
   });
 
+  it("preserves literal pri:X tokens in task text on Honey-Do round-trip", () => {
+    const original: HoneyDoList = {
+      ...makeSampleList(),
+      sections: [
+        {
+          id: "sec-pri",
+          title: "Electrical",
+          blankLinesCount: 1,
+          tasks: [
+            {
+              id: "t-a",
+              text: "Label breaker pri:B in panel",
+              completed: false,
+              signifier: "todo",
+            },
+            {
+              id: "t-b",
+              text: "Replaced fuse pri:C",
+              completed: true,
+              signifier: "completed",
+            },
+          ],
+        },
+      ],
+    };
+
+    const reimported = importFromTodoTxt(exportToTodoTxt(original));
+    expect(reimported.sections[0].tasks[0].text).toBe("Label breaker pri:B in panel");
+    expect(reimported.sections[0].tasks[0].priority).toBeNull();
+    expect(reimported.sections[0].tasks[1].text).toBe("Replaced fuse pri:C");
+    expect(reimported.sections[0].tasks[1].priority).toBeNull();
+  });
+
+  it("preserves empty section titles without merging into General Tasks or leaking +General", () => {
+    const original: HoneyDoList = {
+      ...makeSampleList(),
+      sections: [
+        {
+          id: "sec-empty-title",
+          title: "",
+          blankLinesCount: 2,
+          tasks: [
+            { id: "t-1", text: "Untitled section task", completed: false, signifier: "todo" },
+          ],
+        },
+        {
+          id: "sec-general-tasks",
+          title: "General Tasks",
+          blankLinesCount: 3,
+          tasks: [{ id: "t-2", text: "Real general task", completed: false, signifier: "todo" }],
+        },
+      ],
+    };
+
+    const reimported = importFromTodoTxt(exportToTodoTxt(original));
+    expect(reimported.sections).toHaveLength(2);
+    expect(reimported.sections[0].title).toBe("");
+    expect(reimported.sections[0].tasks[0].text).toBe("Untitled section task");
+    expect(reimported.sections[1].title).toBe("General Tasks");
+    expect(reimported.sections[1].tasks[0].text).toBe("Real general task");
+  });
+
+  it("clamps oversized blank-lines counts from pasted section comments", () => {
+    const raw = [
+      "# Section: Huge | blank-lines: 999999999999999999999999",
+      "Check roof +Huge",
+      "# Section: Also Huge | blank-lines: 100000",
+      "Wash siding +Also_Huge",
+    ].join("\n");
+
+    const imported = importFromTodoTxt(raw);
+    expect(imported.sections[0].blankLinesCount).toBeLessThanOrEqual(50);
+    expect(imported.sections[1].blankLinesCount).toBeLessThanOrEqual(50);
+  });
+
   it("round-trips titleToProjectTag and projectTagToTitle without mangling casing or 'and'", () => {
     expect(projectTagToTitle(titleToProjectTag("Yard & Exterior"))).toBe("Yard & Exterior");
     expect(projectTagToTitle(titleToProjectTag("Quick and Easy Fixes"))).toBe(

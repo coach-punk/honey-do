@@ -115,6 +115,8 @@ const VALID_SIGNIFIERS = new Set<NonNullable<TaskItem["signifier"]>>([
   "completed",
 ]);
 
+const MAX_BLANK_LINES = 50;
+
 function parseSectionComment(comment: string): { title: string; blankLinesCount: number } | null {
   const match = comment.match(/^section:\s*(.*)$/i);
   if (!match) return null;
@@ -125,11 +127,14 @@ function parseSectionComment(comment: string): { title: string; blankLinesCount:
   const blankLinesMatch = body.match(/^(.*?)\s*\|\s*blank-lines:\s*(\d+)\s*$/i);
   if (blankLinesMatch) {
     body = blankLinesMatch[1].trim();
-    blankLinesCount = Number.parseInt(blankLinesMatch[2], 10);
+    const parsedCount = Number.parseInt(blankLinesMatch[2], 10);
+    blankLinesCount = Number.isFinite(parsedCount)
+      ? Math.min(MAX_BLANK_LINES, Math.max(0, parsedCount))
+      : 2;
   }
 
   return {
-    title: body || "General Tasks",
+    title: body,
     blankLinesCount,
   };
 }
@@ -156,10 +161,7 @@ export function importFromTodoTxt(
   let targetDate = "";
   let currentSection: TaskSection | null = null;
 
-  const getOrCreateSection = (title: string, blankLinesCount = 2): TaskSection => {
-    const existing = sectionByTitle.get(title);
-    if (existing) return existing;
-
+  const createSection = (title: string, blankLinesCount = 2): TaskSection => {
     const section: TaskSection = {
       id: "sec-" + Math.random().toString(36).substring(2, 9),
       title,
@@ -167,12 +169,20 @@ export function importFromTodoTxt(
       blankLinesCount,
     };
     sections.push(section);
-    sectionByTitle.set(title, section);
+    if (!sectionByTitle.has(title)) {
+      sectionByTitle.set(title, section);
+    }
     const tag = titleToProjectTag(title);
     if (!sectionByTag.has(tag)) {
       sectionByTag.set(tag, section);
     }
     return section;
+  };
+
+  const getOrCreateSection = (title: string, blankLinesCount = 2): TaskSection => {
+    const existing = sectionByTitle.get(title);
+    if (existing) return existing;
+    return createSection(title, blankLinesCount);
   };
 
   for (const rawLine of lines) {
@@ -198,9 +208,7 @@ export function importFromTodoTxt(
       } else {
         const parsedSection = parseSectionComment(comment);
         if (parsedSection) {
-          const section = getOrCreateSection(parsedSection.title, parsedSection.blankLinesCount);
-          section.blankLinesCount = parsedSection.blankLinesCount;
-          currentSection = section;
+          currentSection = createSection(parsedSection.title, parsedSection.blankLinesCount);
         }
       }
       continue;
@@ -250,11 +258,15 @@ export function importFromTodoTxt(
         contexts.push(token);
       } else if (token.toLowerCase().startsWith("due:")) {
         dueDate = token.slice(4);
-      } else if (token.toLowerCase().startsWith("pri:") && token.length === 5) {
-        const priVal = token.slice(4).toUpperCase();
-        if (!priority && /^[A-Z]$/.test(priVal)) {
-          priority = priVal;
-        }
+      } else if (
+        completed &&
+        !priority &&
+        !hasHoneyDoHeader &&
+        token.toLowerCase().startsWith("pri:") &&
+        token.length === 5 &&
+        /^[A-Za-z]$/.test(token.slice(4))
+      ) {
+        priority = token.slice(4).toUpperCase();
       } else if (token.toLowerCase().startsWith("bujo:")) {
         const val = token.slice(5) as NonNullable<TaskItem["signifier"]>;
         if (VALID_SIGNIFIERS.has(val)) {
