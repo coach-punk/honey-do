@@ -52,16 +52,19 @@ export function App() {
     if (corruptFallbackListsRef.current === lists) {
       return;
     }
-    const corruptRaw = corruptRawRef.current;
-    corruptRawRef.current = null;
     corruptFallbackListsRef.current = null;
+    const corruptRaw = corruptRawRef.current;
 
-    persistHoneyDoLists(
+    const { backupWritten, listsWritten } = persistHoneyDoLists(
       localStorage,
       STORAGE_KEY_LISTS,
       lists,
       corruptRaw !== null ? { key: STORAGE_KEY_LISTS_CORRUPT_BACKUP, raw: corruptRaw } : undefined,
     );
+
+    if (backupWritten || listsWritten) {
+      corruptRawRef.current = null;
+    }
   }, [lists]);
 
   // Sync active id to localStorage

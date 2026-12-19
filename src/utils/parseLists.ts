@@ -205,22 +205,34 @@ export function loadSavedHoneyDoLists(
   }
 }
 
+export interface PersistListsResult {
+  backupWritten: boolean;
+  listsWritten: boolean;
+}
+
 export function persistHoneyDoLists(
   storage: StorageLike,
   storageKey: string,
   lists: HoneyDoList[],
   corruptBackup?: { key: string; raw: string },
-): void {
+): PersistListsResult {
+  let backupWritten = false;
+  let listsWritten = false;
+
   if (corruptBackup) {
     try {
       storage.setItem(corruptBackup.key, corruptBackup.raw);
+      backupWritten = true;
     } catch (e) {
       console.error("Failed to back up corrupt localStorage data", e);
     }
   }
   try {
     storage.setItem(storageKey, JSON.stringify(lists));
+    listsWritten = true;
   } catch (e) {
     console.error("Failed to persist lists to localStorage", e);
   }
+
+  return { backupWritten, listsWritten };
 }

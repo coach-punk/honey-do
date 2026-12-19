@@ -166,13 +166,32 @@ describe("loadSavedHoneyDoLists", () => {
       },
     };
 
-    persistHoneyDoLists(storage, "honeydo_lists_storage_v1", DEFAULT_LISTS, {
+    const result = persistHoneyDoLists(storage, "honeydo_lists_storage_v1", DEFAULT_LISTS, {
       key: "honeydo_lists_storage_v1_corrupt_backup",
       raw: '{"sections":"x"}',
     });
 
+    expect(result).toEqual({ backupWritten: false, listsWritten: true });
     expect(storage.getItem("honeydo_lists_storage_v1")).toBe(JSON.stringify(DEFAULT_LISTS));
     expect(storage.getItem("honeydo_lists_storage_v1_corrupt_backup")).toBeNull();
+    errorSpy.mockRestore();
+  });
+
+  it("reports both writes failed so caller can retry backup on a later save", () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const storage: StorageLike = {
+      getItem: () => '{"sections":"x"}',
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+
+    const result = persistHoneyDoLists(storage, "honeydo_lists_storage_v1", DEFAULT_LISTS, {
+      key: "honeydo_lists_storage_v1_corrupt_backup",
+      raw: '{"sections":"x"}',
+    });
+
+    expect(result).toEqual({ backupWritten: false, listsWritten: false });
     errorSpy.mockRestore();
   });
 });
