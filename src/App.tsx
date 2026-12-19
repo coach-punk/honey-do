@@ -76,17 +76,6 @@ export function App() {
     }
   }, [activeListId]);
 
-  // Keyboard shortcut: Cmd+P / Ctrl+P
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "p") {
-        // Allow default browser print dialog
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
-
   const activeList = lists.find((l) => l.id === activeListId) || lists[0];
 
   // Helper to update current active list

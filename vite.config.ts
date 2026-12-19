@@ -10,6 +10,9 @@ export default defineConfig({
   lint: {
     plugins: ["react", "typescript", "oxc"],
     rules: {
+      "no-empty": "error",
+      "no-empty-function": "error",
+      "honey-do-noop/no-noop-block": "error",
       "honey-do/no-raw-json-parse": "error",
       "react/rules-of-hooks": "error",
       "react/only-export-components": [
@@ -28,6 +31,10 @@ export default defineConfig({
       {
         name: "vite-plus",
         specifier: "vite-plus/oxlint-plugin",
+      },
+      {
+        name: "honey-do-noop",
+        specifier: "./lint/no-noop-blocks.mjs",
       },
       {
         name: "honey-do",

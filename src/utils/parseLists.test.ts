@@ -128,7 +128,7 @@ describe("loadSavedHoneyDoLists", () => {
   }
 
   it("falls back to defaults without overwriting corrupt localStorage data", () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const corruptRaw = '[{"sections":"x"}]';
     const storage = createMemoryStorage({ honeydo_lists_storage_v1: corruptRaw });
 
@@ -152,7 +152,7 @@ describe("loadSavedHoneyDoLists", () => {
   });
 
   it("still persists updated lists if writing the corrupt backup throws", () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const data = new Map<string, string>([["honeydo_lists_storage_v1", '{"sections":"x"}']]);
     const storage: StorageLike = {
       getItem(key) {
@@ -178,7 +178,7 @@ describe("loadSavedHoneyDoLists", () => {
   });
 
   it("reports both writes failed so caller can retry backup on a later save", () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const storage: StorageLike = {
       getItem: () => '{"sections":"x"}',
       setItem: () => {
