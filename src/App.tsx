@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import type {
   HoneyDoList,
   PaperSize,
@@ -10,6 +10,7 @@ import type {
   TaskItem,
 } from "./types";
 import { DEFAULT_LISTS, createNewList } from "./defaultLists";
+import { loadSavedHoneyDoLists } from "./utils/parseLists";
 import { Sidebar } from "./components/Sidebar";
 import { Toolbar } from "./components/Toolbar";
 import { PaperSheet } from "./components/PaperSheet";
@@ -17,22 +18,20 @@ import { ExportImportModal } from "./components/ExportImportModal";
 import { TodoMvcControls } from "./components/TodoMvcControls";
 
 const STORAGE_KEY_LISTS = "honeydo_lists_storage_v1";
+const STORAGE_KEY_LISTS_CORRUPT_BACKUP = "honeydo_lists_storage_v1_corrupt_backup";
 const STORAGE_KEY_ACTIVE = "honeydo_active_list_id_v1";
 
 export function App() {
   // LocalStorage initialization
-  const [lists, setLists] = useState<HoneyDoList[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_LISTS);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {
-      console.error("Failed to load lists from localStorage", e);
-    }
-    return DEFAULT_LISTS;
-  });
+  const [initialLoad] = useState(() =>
+    loadSavedHoneyDoLists(localStorage, STORAGE_KEY_LISTS, DEFAULT_LISTS),
+  );
+  const corruptRawRef = useRef<string | null>(initialLoad.corruptRaw);
+  const corruptFallbackListsRef = useRef<HoneyDoList[] | null>(
+    initialLoad.corruptRaw !== null ? initialLoad.lists : null,
+  );
+
+  const [lists, setLists] = useState<HoneyDoList[]>(() => initialLoad.lists);
 
   const [activeListId, setActiveListId] = useState<string>(() => {
     try {
@@ -50,7 +49,15 @@ export function App() {
 
   // Sync lists to localStorage
   useEffect(() => {
+    if (corruptFallbackListsRef.current === lists) {
+      return;
+    }
     try {
+      if (corruptRawRef.current !== null) {
+        localStorage.setItem(STORAGE_KEY_LISTS_CORRUPT_BACKUP, corruptRawRef.current);
+        corruptRawRef.current = null;
+        corruptFallbackListsRef.current = null;
+      }
       localStorage.setItem(STORAGE_KEY_LISTS, JSON.stringify(lists));
     } catch (e) {
       console.error("Failed to persist lists to localStorage", e);
@@ -143,7 +150,7 @@ export function App() {
     const target = lists.find((l) => l.id === id);
     if (!target) return;
     const duplicated: HoneyDoList = {
-      ...JSON.parse(JSON.stringify(target)),
+      ...structuredClone(target),
       id: "list-" + Math.random().toString(36).substring(2, 9),
       title: `${target.title} (Copy)`,
       createdAt: Date.now(),
