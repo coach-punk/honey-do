@@ -1,5 +1,6 @@
 import React from "react";
 import type { TaskFilter, HoneyDoList } from "../types";
+import { isTaskDone } from "../utils/taskStatus";
 
 interface TodoMvcControlsProps {
   list: HoneyDoList;
@@ -24,7 +25,7 @@ export const TodoMvcControls: React.FC<TodoMvcControlsProps> = ({
   list.sections.forEach((sec) => {
     sec.tasks.forEach((t) => {
       totalTasks++;
-      if (t.completed || t.signifier === "completed") {
+      if (isTaskDone(t)) {
         completedTasks++;
       } else {
         activeTasks++;

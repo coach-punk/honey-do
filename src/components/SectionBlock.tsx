@@ -8,6 +8,7 @@ import type {
   TaskSignifier,
 } from "../types";
 import { BujoBullet } from "./BujoBullet";
+import { isCompletedSignifier, isTaskDone } from "../utils/taskStatus";
 
 type PendingFocusTarget =
   | { kind: "task-id"; taskId: string }
@@ -44,7 +45,7 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
 
   // Filter tasks based on TodoMVC filter state
   const visibleTasks = section.tasks.filter((task) => {
-    const isDone = task.completed || task.signifier === "completed";
+    const isDone = isTaskDone(task);
     if (taskFilter === "active") return !isDone;
     if (taskFilter === "completed") return isDone;
     return true;
@@ -88,13 +89,13 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
   };
 
   const handleToggleCompleted = (task: TaskItem) => {
-    const nextCompleted = !task.completed;
+    const nextCompleted = !isTaskDone(task);
     const nextSignifier: TaskSignifier = nextCompleted ? "completed" : "todo";
     onUpdateTask(task.id, { completed: nextCompleted, signifier: nextSignifier });
   };
 
   const handleSelectSignifier = (task: TaskItem, signifier: TaskSignifier) => {
-    const isCompleted = signifier === "completed";
+    const isCompleted = isCompletedSignifier(signifier);
     onUpdateTask(task.id, {
       signifier,
       completed: isCompleted,
@@ -166,7 +167,7 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
       {!isBlankTemplate && (
         <div className="task-list">
           {visibleTasks.map((task) => {
-            const isCompleted = task.completed || task.signifier === "completed";
+            const isCompleted = isTaskDone(task);
             return (
               <div key={task.id} className={`task-row ${isCompleted ? "completed" : ""}`}>
                 <BujoBullet

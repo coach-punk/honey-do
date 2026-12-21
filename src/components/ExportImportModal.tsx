@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import type { HoneyDoList } from "../types";
 import { parseHoneyDoLists } from "../utils/parseLists";
+import { isTaskDone } from "../utils/taskStatus";
 import { exportToTodoTxt, importFromTodoTxt } from "../utils/todotxt";
 
 interface ExportImportModalProps {
@@ -37,7 +38,7 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
     currentList.sections.forEach((sec) => {
       md += `### ${sec.title}\n\n`;
       sec.tasks.forEach((t) => {
-        md += `- [${t.completed ? "x" : " "}] ${t.text}\n`;
+        md += `- [${isTaskDone(t) ? "x" : " "}] ${t.text}\n`;
       });
       if (sec.blankLinesCount > 0) {
         for (let i = 0; i < sec.blankLinesCount; i++) {

@@ -12,6 +12,7 @@ import type {
 import { DEFAULT_LISTS, createNewList } from "./defaultLists";
 import { cloneListWithFreshIds, duplicateList, newId, reassignImportedLists } from "./utils/ids";
 import { loadSavedHoneyDoLists, persistHoneyDoLists } from "./utils/parseLists";
+import { isTaskDone } from "./utils/taskStatus";
 import { Sidebar } from "./components/Sidebar";
 import { Toolbar } from "./components/Toolbar";
 import { PaperSheet } from "./components/PaperSheet";
@@ -162,7 +163,7 @@ export function App() {
     if (!activeList) return;
     const cleanedSections = activeList.sections.map((sec) => ({
       ...sec,
-      tasks: sec.tasks.filter((t) => !t.completed && t.signifier !== "completed"),
+      tasks: sec.tasks.filter((t) => !isTaskDone(t)),
     }));
     updateActiveList({ sections: cleanedSections });
   };
@@ -172,7 +173,7 @@ export function App() {
     let anyActive = false;
     activeList.sections.forEach((s) => {
       s.tasks.forEach((t) => {
-        if (!t.completed && t.signifier !== "completed") {
+        if (!isTaskDone(t)) {
           anyActive = true;
         }
       });
