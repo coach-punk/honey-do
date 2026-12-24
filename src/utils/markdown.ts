@@ -39,12 +39,58 @@ function flattenInline(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
-function escapeTaskText(text: string): string {
-  return flattenInline(text).replace(/\\/g, "\\\\").replace(/:/g, "\\:");
+function escapeMarkdownField(value: string): string {
+  return flattenInline(value).replace(/\\/g, "\\\\").replace(/:/g, "\\:");
 }
 
-function unescapeTaskText(text: string): string {
-  return text.replace(/\\(.)/g, "$1");
+function unescapeMarkdownField(text: string): string {
+  let result = "";
+  for (let i = 0; i < text.length; i++) {
+    const current = text[i];
+    const next = text[i + 1];
+    if (current === "\\" && (next === "\\" || next === ":")) {
+      result += next;
+      i += 1;
+      continue;
+    }
+    result += current;
+  }
+  return result;
+}
+
+function isEscapedAt(text: string, index: number): boolean {
+  let slashes = 0;
+  for (let i = index - 1; i >= 0 && text[i] === "\\"; i--) {
+    slashes += 1;
+  }
+  return slashes % 2 === 1;
+}
+
+function findLastMarker(text: string, marker: string, requireValue: boolean): number {
+  const lower = text.toLowerCase();
+  const needle = marker.toLowerCase();
+  let searchFrom = lower.length;
+
+  while (searchFrom > 0) {
+    const index = lower.lastIndexOf(needle, searchFrom - 1);
+    if (index < 0) return -1;
+
+    const tokenStart = index + 1;
+    const valueStart = index + needle.length;
+    const hasLeadingSpace = index > 0 && /\s/.test(text[index] ?? "");
+    const value = text.slice(valueStart);
+    const hasValue = requireValue
+      ? value.trim().length > 0 && !/^\s/.test(value)
+      : value.trim().length > 0;
+
+    if (hasLeadingSpace && !isEscapedAt(text, tokenStart) && hasValue) {
+      return index;
+    }
+
+    searchFrom = index;
+  }
+
+  return -1;
 }
 
 function parseTaskText(raw: string): Pick<TaskItem, "text" | "dueDate" | "notes"> {
@@ -52,25 +98,29 @@ function parseTaskText(raw: string): Pick<TaskItem, "text" | "dueDate" | "notes"
   let notes: string | undefined;
   let dueDate: string | undefined;
 
-  const notesMatch = text.match(/(?<!\\)\s+notes:\s*(.+)$/i);
-  if (notesMatch) {
-    notes = unescapeTaskText(notesMatch[1].trim());
-    text = text.slice(0, notesMatch.index).trim();
+  const notesAt = findLastMarker(text, " notes:", false);
+  if (notesAt >= 0) {
+    notes = unescapeMarkdownField(text.slice(notesAt + " notes:".length).trim());
+    text = text.slice(0, notesAt).trim();
   }
 
-  const dueMatch = text.match(/(?<!\\)\s+due:(.+)\s*$/i);
-  if (dueMatch) {
-    dueDate = unescapeTaskText(dueMatch[1]);
-    text = text.slice(0, dueMatch.index).trim();
+  const dueAt = findLastMarker(text, " due:", true);
+  if (dueAt >= 0) {
+    dueDate = unescapeMarkdownField(text.slice(dueAt + " due:".length).trim());
+    text = text.slice(0, dueAt).trim();
   }
 
-  return { text: unescapeTaskText(text), dueDate, notes };
+  return {
+    text: unescapeMarkdownField(text),
+    dueDate: dueDate || undefined,
+    notes: notes || undefined,
+  };
 }
 
 function formatTaskLine(task: TaskItem): string {
-  const parts = [`- [${isTaskDone(task) ? "x" : " "}] ${escapeTaskText(task.text)}`];
-  if (task.dueDate) parts.push(`due:${flattenInline(task.dueDate)}`);
-  if (task.notes) parts.push(`notes: ${flattenInline(task.notes)}`);
+  const parts = [`- [${isTaskDone(task) ? "x" : " "}] ${escapeMarkdownField(task.text)}`];
+  if (task.dueDate) parts.push(`due:${escapeMarkdownField(task.dueDate)}`);
+  if (task.notes) parts.push(`notes: ${escapeMarkdownField(task.notes)}`);
   return parts.join(" ");
 }
 
@@ -79,6 +129,26 @@ export function markdownHasImportableContent(list: HoneyDoList, rawText: string)
     return true;
   }
   return /^###\s+\S/m.test(rawText);
+}
+
+function isRecognizedMarkdownLine(line: string): boolean {
+  if (!line || line === "---") return true;
+  if (/^#{1,3}\s+\S/.test(line)) return true;
+  if (/^\*\*(Target Date|For|From):\*\*/i.test(line)) return true;
+  if (/^\*(.+)\*$/.test(line)) return true;
+  return CHECKBOX_LINE.test(line);
+}
+
+export function markdownContainsOnlyRecognizedLines(rawText: string): boolean {
+  return rawText.split(/\r?\n/).every((rawLine) => isRecognizedMarkdownLine(rawLine.trim()));
+}
+
+export function shouldAutoImportMarkdown(list: HoneyDoList, rawText: string): boolean {
+  if (!markdownHasImportableContent(list, rawText)) return false;
+  if (list.sections.some((section) => section.tasks.length > 0 || section.blankLinesCount > 0)) {
+    return true;
+  }
+  return markdownContainsOnlyRecognizedLines(rawText);
 }
 
 /**
@@ -173,7 +243,7 @@ export function importFromMarkdown(
       continue;
     }
 
-    const subtitleMatch = line.match(/^\*([^*].*)\*$/);
+    const subtitleMatch = line.match(/^\*(.+)\*$/);
     if (subtitleMatch && !sawSectionOrTask(list)) {
       list.subtitle = subtitleMatch[1].trim();
       continue;

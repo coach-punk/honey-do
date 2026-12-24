@@ -5,6 +5,7 @@ import {
   importFromMarkdown,
   looksLikeMarkdown,
   markdownHasImportableContent,
+  shouldAutoImportMarkdown,
 } from "../utils/markdown";
 import { parseHoneyDoLists } from "../utils/parseLists";
 import { exportToTodoTxt, importFromTodoTxt } from "../utils/todotxt";
@@ -103,10 +104,7 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
       try {
         const imported = importFromMarkdown(trimmed, "IMPORTED MARKDOWN LIST");
         if (markdownHasImportableContent(imported, trimmed)) {
-          const hasTasksOrBlanks = imported.sections.some(
-            (section) => section.tasks.length > 0 || section.blankLinesCount > 0,
-          );
-          if (hasTasksOrBlanks || importFormat === "markdown") {
+          if (importFormat === "markdown" || shouldAutoImportMarkdown(imported, trimmed)) {
             onImport([imported]);
             onClose();
             return;

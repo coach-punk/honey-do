@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { HoneyDoList } from "../types";
-import { exportToMarkdown, importFromMarkdown, looksLikeMarkdown } from "./markdown";
+import {
+  exportToMarkdown,
+  importFromMarkdown,
+  looksLikeMarkdown,
+  shouldAutoImportMarkdown,
+} from "./markdown";
 import { exportToTodoTxt } from "./todotxt";
 
 function sampleList(): HoneyDoList {
@@ -115,5 +120,63 @@ describe("markdown import/export", () => {
     expect(imported.sections).toHaveLength(1);
     expect(imported.sections[0].title).toBe("Yard & Exterior");
     expect(imported.sections[0].tasks).toHaveLength(0);
+    expect(shouldAutoImportMarkdown(imported, exported)).toBe(true);
+  });
+
+  it("does not auto-import heading-only Markdown when Todo.txt task lines are present", () => {
+    const raw = "### weekend\nBuy milk +Grocery\n";
+    const imported = importFromMarkdown(raw);
+    expect(imported.sections[0].tasks).toHaveLength(0);
+    expect(shouldAutoImportMarkdown(imported, raw)).toBe(false);
+  });
+
+  it("round-trips task text that ends with a backslash", () => {
+    const list = sampleList();
+    list.sections[0].tasks[1].text = "Path ends with \\";
+    list.sections[0].tasks[1].dueDate = "2026-12-31";
+    list.sections[0].tasks[1].notes = "keep this";
+    const imported = importFromMarkdown(exportToMarkdown(list));
+    expect(imported.sections[0].tasks[1]).toMatchObject({
+      text: "Path ends with \\",
+      dueDate: "2026-12-31",
+      notes: "keep this",
+    });
+  });
+
+  it("round-trips backslashes in due dates and notes", () => {
+    const list = sampleList();
+    list.sections[0].tasks[1].dueDate = "C:\\temp";
+    list.sections[0].tasks[1].notes = "see C:\\notes\\file";
+    const imported = importFromMarkdown(exportToMarkdown(list));
+    expect(imported.sections[0].tasks[1].dueDate).toBe("C:\\temp");
+    expect(imported.sections[0].tasks[1].notes).toBe("see C:\\notes\\file");
+  });
+
+  it("keeps ordinary Markdown due phrases and Windows paths intact", () => {
+    const imported = importFromMarkdown(
+      "# List\n### Yard\n- [ ] Pay the bill due: Friday after lunch\n- [ ] Copy C:\\Users\\me\\file.txt\n- [ ] Match /foo\\d+/\n",
+    );
+    expect(imported.sections[0].tasks[0]).toMatchObject({
+      text: "Pay the bill due: Friday after lunch",
+    });
+    expect(imported.sections[0].tasks[0].dueDate).toBeUndefined();
+    expect(imported.sections[0].tasks[1].text).toBe("Copy C:\\Users\\me\\file.txt");
+    expect(imported.sections[0].tasks[2].text).toBe("Match /foo\\d+/");
+  });
+
+  it("uses the trailing compact due token when task text also mentions due:", () => {
+    const imported = importFromMarkdown(
+      "# List\n### Yard\n- [ ] Ask about due: later due:2026-12-31\n",
+    );
+    expect(imported.sections[0].tasks[0].text).toBe("Ask about due: later");
+    expect(imported.sections[0].tasks[0].dueDate).toBe("2026-12-31");
+  });
+
+  it("round-trips a subtitle that starts with an asterisk", () => {
+    const list = sampleList();
+    list.subtitle = "*Important* weekend";
+    const imported = importFromMarkdown(exportToMarkdown(list));
+    expect(imported.subtitle).toBe("*Important* weekend");
+    expect(imported.assignedTo).toBe("Honey");
   });
 });
