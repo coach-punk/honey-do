@@ -45,7 +45,9 @@ export function App() {
     return lists[0]?.id || DEFAULT_LISTS[0].id;
   });
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
+    typeof window === "undefined" ? true : window.innerWidth > 960,
+  );
   const [modalMode, setModalMode] = useState<"export" | "import" | null>(null);
   const [taskFilter, setTaskFilter] = useState<TaskFilter>("all");
 
@@ -89,6 +91,12 @@ export function App() {
     },
     [activeListId],
   );
+
+  const closeSidebarOnNarrowScreen = () => {
+    if (window.innerWidth <= 960) {
+      setIsSidebarOpen(false);
+    }
+  };
 
   // Print trigger
   const handlePrint = () => {
@@ -137,6 +145,7 @@ export function App() {
 
     setLists((prev) => [newList, ...prev]);
     setActiveListId(newList.id);
+    closeSidebarOnNarrowScreen();
   };
 
   const handleDuplicateList = (id: string) => {
@@ -145,6 +154,7 @@ export function App() {
     const duplicated = duplicateList(target);
     setLists((prev) => [duplicated, ...prev]);
     setActiveListId(duplicated.id);
+    closeSidebarOnNarrowScreen();
   };
 
   const handleDeleteList = (id: string) => {
@@ -269,18 +279,30 @@ export function App() {
     const reassigned = reassignImportedLists(imported);
     setLists((prev) => [...reassigned, ...prev]);
     setActiveListId(reassigned[0].id);
+    closeSidebarOnNarrowScreen();
   };
 
   if (!activeList) return null;
 
   return (
     <div className="app-container">
+      {isSidebarOpen && (
+        <button
+          type="button"
+          className="sidebar-backdrop no-print"
+          aria-label="Close lists"
+          onClick={() => setIsSidebarOpen(false)}
+        />
+      )}
       {/* Collapsible Sidebar */}
       <Sidebar
         isOpen={isSidebarOpen}
         lists={lists}
         activeListId={activeListId}
-        onSelectList={setActiveListId}
+        onSelectList={(id) => {
+          setActiveListId(id);
+          closeSidebarOnNarrowScreen();
+        }}
         onNewList={handleNewList}
         onDuplicateList={handleDuplicateList}
         onDeleteList={handleDeleteList}

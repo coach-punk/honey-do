@@ -3,6 +3,7 @@ import { defineConfig, lazyPlugins } from "vite-plus";
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: process.env.GITHUB_PAGES === "true" ? "/honey-do/" : "/",
   staged: {
     "*": "vp check --fix",
   },

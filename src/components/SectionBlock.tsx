@@ -40,8 +40,9 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
   onDeleteTask,
   onUpdateBlankLines,
 }) => {
-  const taskInputsRef = useRef<Record<string, HTMLInputElement | null>>({});
+  const taskInputsRef = useRef<Record<string, HTMLTextAreaElement | null>>({});
   const pendingFocusRef = useRef<PendingFocusTarget>(null);
+  const sectionRef = useRef<HTMLDivElement | null>(null);
 
   // Filter tasks based on TodoMVC filter state
   const visibleTasks = section.tasks.filter((task) => {
@@ -70,7 +71,47 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
     }
   }, [section.tasks, taskFilter]);
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, task: TaskItem) => {
+  const resizeTaskField = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  };
+
+  useEffect(() => {
+    const resizeAll = () => {
+      for (const el of Object.values(taskInputsRef.current)) {
+        resizeTaskField(el);
+      }
+    };
+
+    resizeAll();
+    const sectionEl = sectionRef.current;
+    if (!sectionEl || typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", resizeAll);
+      return () => window.removeEventListener("resize", resizeAll);
+    }
+
+    let lastWidth = sectionEl.getBoundingClientRect().width;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? 0;
+      if (width === lastWidth) return;
+      lastWidth = width;
+      resizeAll();
+    });
+    observer.observe(sectionEl);
+
+    const fonts = document.fonts;
+    const onFontsLoaded = () => resizeAll();
+    void fonts?.ready.then(onFontsLoaded);
+    fonts?.addEventListener("loadingdone", onFontsLoaded);
+
+    return () => {
+      observer.disconnect();
+      fonts?.removeEventListener("loadingdone", onFontsLoaded);
+    };
+  }, [section.tasks, taskFilter]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>, task: TaskItem) => {
     if (e.key === "Enter") {
       e.preventDefault();
       const previousTaskIds = new Set(section.tasks.map((t) => t.id));
@@ -108,7 +149,7 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
     : section.blankLinesCount;
 
   return (
-    <div className="sheet-section">
+    <div className="sheet-section" ref={sectionRef}>
       <div className="section-header">
         <div className="section-title-wrap">
           <input
@@ -174,6 +215,7 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
                   bulletStyle={bulletStyle}
                   signifier={task.signifier}
                   completed={isCompleted}
+                  taskLabel={task.text || "untitled task"}
                   onToggle={() => handleToggleCompleted(task)}
                   onSelectSignifier={(sig) => handleSelectSignifier(task, sig)}
                 />
@@ -188,26 +230,39 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
                   </span>
                 )}
 
-                <input
+                <textarea
                   ref={(el) => {
                     if (el) {
                       taskInputsRef.current[task.id] = el;
+                      resizeTaskField(el);
                     } else {
                       delete taskInputsRef.current[task.id];
                     }
                   }}
-                  type="text"
                   className="task-text-input"
+                  rows={1}
                   value={task.text}
-                  onChange={(e) => onUpdateTask(task.id, { text: e.target.value })}
+                  onChange={(e) => {
+                    onUpdateTask(task.id, { text: e.target.value.replace(/\s*\n\s*/g, " ") });
+                    resizeTaskField(e.target);
+                  }}
                   onKeyDown={(e) => handleKeyDown(e, task)}
                   placeholder="Enter task item..."
                 />
 
-                {/* Contexts badge if any */}
-                {task.contexts && task.contexts.length > 0 && (
+                {(task.dueDate || task.notes || (task.contexts && task.contexts.length > 0)) && (
                   <div className="task-contexts-wrap">
-                    {task.contexts.map((ctx, i) => (
+                    {task.dueDate && (
+                      <span className="task-due-date" title={`Due ${task.dueDate}`}>
+                        due {task.dueDate}
+                      </span>
+                    )}
+                    {task.notes && (
+                      <span className="task-notes" title={task.notes}>
+                        {task.notes}
+                      </span>
+                    )}
+                    {task.contexts?.map((ctx, i) => (
                       <span key={i} className="task-context-badge">
                         {ctx}
                       </span>
