@@ -66,17 +66,26 @@ function isEscapedAt(text: string, index: number): boolean {
   return slashes % 2 === 1;
 }
 
-function findLastMarker(text: string, marker: string, requireValue: boolean): number {
-  const lower = text.toLowerCase();
-  const needle = marker.toLowerCase();
-  let searchFrom = lower.length;
+function asciiEqualsIgnoreCase(left: string, right: string): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    const leftCode = left.charCodeAt(i);
+    const rightCode = right.charCodeAt(i);
+    const leftFolded = leftCode >= 65 && leftCode <= 90 ? leftCode + 32 : leftCode;
+    const rightFolded = rightCode >= 65 && rightCode <= 90 ? rightCode + 32 : rightCode;
+    if (leftFolded !== rightFolded) return false;
+  }
+  return true;
+}
 
-  while (searchFrom > 0) {
-    const index = lower.lastIndexOf(needle, searchFrom - 1);
-    if (index < 0) return -1;
+function findLastMarker(text: string, marker: string, requireValue: boolean): number {
+  for (let index = text.length - marker.length; index >= 0; index--) {
+    if (!asciiEqualsIgnoreCase(text.slice(index, index + marker.length), marker)) {
+      continue;
+    }
 
     const tokenStart = index + 1;
-    const valueStart = index + needle.length;
+    const valueStart = index + marker.length;
     const hasLeadingSpace = index > 0 && /\s/.test(text[index] ?? "");
     const value = text.slice(valueStart);
     const hasValue = requireValue
@@ -86,8 +95,6 @@ function findLastMarker(text: string, marker: string, requireValue: boolean): nu
     if (hasLeadingSpace && !isEscapedAt(text, tokenStart) && hasValue) {
       return index;
     }
-
-    searchFrom = index;
   }
 
   return -1;

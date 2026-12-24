@@ -179,4 +179,26 @@ describe("markdown import/export", () => {
     expect(imported.subtitle).toBe("*Important* weekend");
     expect(imported.assignedTo).toBe("Honey");
   });
+
+  it("keeps due dates and notes aligned when task text contains İ", () => {
+    const imported = importFromMarkdown(
+      "# List\n### Yard\n- [ ] İstanbul trip due:2026-12-31 notes: pack İ\n",
+    );
+    expect(imported.sections[0].tasks[0]).toMatchObject({
+      text: "İstanbul trip",
+      dueDate: "2026-12-31",
+      notes: "pack İ",
+    });
+
+    const list = sampleList();
+    list.sections[0].tasks[1].text = "İstanbul trip";
+    list.sections[0].tasks[1].dueDate = "2026-12-31";
+    list.sections[0].tasks[1].notes = "pack İ";
+    const roundTripped = importFromMarkdown(exportToMarkdown(list));
+    expect(roundTripped.sections[0].tasks[1]).toMatchObject({
+      text: "İstanbul trip",
+      dueDate: "2026-12-31",
+      notes: "pack İ",
+    });
+  });
 });
