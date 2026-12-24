@@ -5,6 +5,7 @@ interface BujoBulletProps {
   bulletStyle?: BulletStyle;
   signifier?: TaskSignifier;
   completed: boolean;
+  taskLabel?: string;
   onToggle: () => void;
   onSelectSignifier: (signifier: TaskSignifier) => void;
 }
@@ -22,9 +23,18 @@ export const BujoBullet: React.FC<BujoBulletProps> = ({
   bulletStyle = "checkbox",
   signifier,
   completed,
+  taskLabel,
   onToggle,
   onSelectSignifier,
 }) => {
+  const checkboxLabel = taskLabel ? `Toggle ${taskLabel}` : "Toggle task";
+
+  const handleToggleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      onToggle();
+    }
+  };
   const [menuOpen, setMenuOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -46,9 +56,12 @@ export const BujoBullet: React.FC<BujoBulletProps> = ({
       <div
         className={`task-checkbox-mock ${completed ? "checked" : ""}`}
         onClick={onToggle}
+        onKeyDown={handleToggleKeyDown}
         title="Click to toggle checkmark"
         role="checkbox"
         aria-checked={completed}
+        aria-label={checkboxLabel}
+        tabIndex={0}
       />
     );
   }
@@ -134,11 +147,16 @@ export const BujoBullet: React.FC<BujoBulletProps> = ({
       <div
         className={`bujo-bullet-mock bujo-sig-${currentSignifier} ${completed ? "completed" : ""}`}
         onClick={onToggle}
+        onKeyDown={handleToggleKeyDown}
         onContextMenu={(e) => {
           e.preventDefault();
           setMenuOpen(true);
         }}
         title={`BuJo: ${currentSignifier.toUpperCase()} (Click to toggle done, right-click for signifiers)`}
+        role="checkbox"
+        aria-checked={completed}
+        aria-label={checkboxLabel}
+        tabIndex={0}
       >
         {renderSignifierIcon(currentSignifier)}
       </div>

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import type { HoneyDoList } from "../types";
+import { exportToMarkdown, importFromMarkdown, looksLikeMarkdown } from "../utils/markdown";
 import { parseHoneyDoLists } from "../utils/parseLists";
-import { isTaskDone } from "../utils/taskStatus";
 import { exportToTodoTxt, importFromTodoTxt } from "../utils/todotxt";
 
 interface ExportImportModalProps {
@@ -24,49 +24,33 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
   );
   const [copied, setCopied] = useState(false);
   const [importText, setImportText] = useState("");
-  const [importFormat, setImportFormat] = useState<"auto" | "json" | "todotxt">("auto");
+  const [importFormat, setImportFormat] = useState<"auto" | "json" | "markdown" | "todotxt">(
+    "auto",
+  );
   const [importError, setImportError] = useState<string | null>(null);
 
-  // Generate markdown representation
-  const generateMarkdown = () => {
-    let md = `# ${currentList.title}\n`;
-    if (currentList.subtitle) md += `*${currentList.subtitle}*\n`;
-    if (currentList.targetDate) md += `**Target Date:** ${currentList.targetDate}\n`;
-    if (currentList.assignedTo) md += `**For:** ${currentList.assignedTo}\n`;
-    md += `\n---\n\n`;
-
-    currentList.sections.forEach((sec) => {
-      md += `### ${sec.title}\n\n`;
-      sec.tasks.forEach((t) => {
-        md += `- [${isTaskDone(t) ? "x" : " "}] ${t.text}\n`;
-      });
-      if (sec.blankLinesCount > 0) {
-        for (let i = 0; i < sec.blankLinesCount; i++) {
-          md += `- [ ] ___________________\n`;
-        }
-      }
-      md += `\n`;
-    });
-    return md;
-  };
-
   const todoTxtContent = exportToTodoTxt(currentList);
+  const markdownContent = exportToMarkdown(currentList);
   const currentJson = JSON.stringify(currentList, null, 2);
   const allJson = JSON.stringify(allLists, null, 2);
 
   const activeContent =
     tab === "markdown"
-      ? generateMarkdown()
+      ? markdownContent
       : tab === "todo-txt"
         ? todoTxtContent
         : tab === "json-current"
           ? currentJson
           : allJson;
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(activeContent);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(activeContent);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (e) {
+      console.error("Failed to copy export content", e);
+    }
   };
 
   const handleDownloadTxt = () => {
@@ -104,10 +88,31 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
         setImportError(result.error);
         return;
       }
-      // If auto mode failed JSON syntax parse, fall through to Todo.txt
     }
 
-    // Parse as Todo.txt
+    const shouldParseAsMarkdown =
+      importFormat === "markdown" || (importFormat === "auto" && looksLikeMarkdown(trimmed));
+
+    if (shouldParseAsMarkdown) {
+      try {
+        const imported = importFromMarkdown(trimmed, "IMPORTED MARKDOWN LIST");
+        if (
+          imported.sections.some(
+            (section) => section.tasks.length > 0 || section.blankLinesCount > 0,
+          )
+        ) {
+          onImport([imported]);
+          onClose();
+          return;
+        }
+        setImportError("No tasks could be parsed from the provided Markdown.");
+        return;
+      } catch (e) {
+        setImportError("Failed to parse Markdown content: " + String(e));
+        return;
+      }
+    }
+
     try {
       const imported = importFromTodoTxt(trimmed, "IMPORTED TODO.TXT LIST");
       if (imported && imported.sections.length > 0) {
@@ -184,7 +189,7 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
                 }}
               >
                 <p style={{ fontSize: "13px", color: "var(--text-secondary)", margin: 0 }}>
-                  Paste Honey-Do JSON or standard Todo.txt lines below:
+                  Paste Honey-Do JSON, Markdown, or standard Todo.txt lines below:
                 </p>
                 <div
                   className="segmented-control"
@@ -196,6 +201,13 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
                     onClick={() => setImportFormat("auto")}
                   >
                     Auto-Detect
+                  </button>
+                  <button
+                    type="button"
+                    className={`segment-btn ${importFormat === "markdown" ? "active" : ""}`}
+                    onClick={() => setImportFormat("markdown")}
+                  >
+                    Markdown
                   </button>
                   <button
                     type="button"
@@ -215,7 +227,7 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
               </div>
               <textarea
                 className="modal-textarea"
-                placeholder={`Paste here...\n\nExample Todo.txt:\n(A) Fix kitchen faucet +Plumbing @home due:2026-10-25\nx 2026-10-20 Buy 2x4 lumber +Garage @store`}
+                placeholder={`Paste here...\n\nExample Markdown:\n# HONEY-DO LIST\n### Yard\n- [ ] Clean gutters\n\nExample Todo.txt:\n(A) Fix kitchen faucet +Plumbing @home due:2026-10-25\nx 2026-10-20 Buy 2x4 lumber +Garage @store`}
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
               />
