@@ -99,7 +99,16 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
       resizeAll();
     });
     observer.observe(sectionEl);
-    return () => observer.disconnect();
+
+    const fonts = document.fonts;
+    const onFontsLoaded = () => resizeAll();
+    void fonts?.ready.then(onFontsLoaded);
+    fonts?.addEventListener("loadingdone", onFontsLoaded);
+
+    return () => {
+      observer.disconnect();
+      fonts?.removeEventListener("loadingdone", onFontsLoaded);
+    };
   }, [section.tasks, taskFilter]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>, task: TaskItem) => {
@@ -234,7 +243,7 @@ export const SectionBlock: React.FC<SectionBlockProps> = ({
                   rows={1}
                   value={task.text}
                   onChange={(e) => {
-                    onUpdateTask(task.id, { text: e.target.value });
+                    onUpdateTask(task.id, { text: e.target.value.replace(/\s*\n\s*/g, " ") });
                     resizeTaskField(e.target);
                   }}
                   onKeyDown={(e) => handleKeyDown(e, task)}

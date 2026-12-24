@@ -72,4 +72,48 @@ describe("markdown import/export", () => {
     expect(looksLikeMarkdown(exportToTodoTxt(sampleList()))).toBe(false);
     expect(looksLikeMarkdown("(A) Fix faucet +Plumbing")).toBe(false);
   });
+
+  it("round-trips task text that contains notes or due tokens", () => {
+    const list = sampleList();
+    list.sections[0].tasks[1].text = "Ask about notes: ladder rental due:2026-12-31";
+    const imported = importFromMarkdown(exportToMarkdown(list));
+    expect(imported.sections[0].tasks[1].text).toBe(
+      "Ask about notes: ladder rental due:2026-12-31",
+    );
+    expect(imported.sections[0].tasks[1].dueDate).toBeUndefined();
+    expect(imported.sections[0].tasks[1].notes).toBeUndefined();
+  });
+
+  it("round-trips non-ISO due dates", () => {
+    const list = sampleList();
+    list.sections[0].tasks[1].dueDate = "next-weekend";
+    const imported = importFromMarkdown(exportToMarkdown(list));
+    expect(imported.sections[0].tasks[1].dueDate).toBe("next-weekend");
+    expect(imported.sections[0].tasks[1].text).toBe(
+      "Trim back overhanging branches near roof line",
+    );
+  });
+
+  it("keeps For/From/Target metadata when those values end with an asterisk", () => {
+    const list = sampleList();
+    list.assignedTo = "Honey*";
+    list.assignedBy = "Me*";
+    list.targetDate = "Friday*";
+    const imported = importFromMarkdown(exportToMarkdown(list));
+    expect(imported.subtitle).toBe("Weekend Maintenance & Fixes");
+    expect(imported.assignedTo).toBe("Honey*");
+    expect(imported.assignedBy).toBe("Me*");
+    expect(imported.targetDate).toBe("Friday*");
+  });
+
+  it("reimports an exported checklist whose sections have no tasks or blank lines", () => {
+    const list = sampleList();
+    list.sections[0].tasks = [];
+    list.sections[0].blankLinesCount = 0;
+    const exported = exportToMarkdown(list);
+    const imported = importFromMarkdown(exported);
+    expect(imported.sections).toHaveLength(1);
+    expect(imported.sections[0].title).toBe("Yard & Exterior");
+    expect(imported.sections[0].tasks).toHaveLength(0);
+  });
 });

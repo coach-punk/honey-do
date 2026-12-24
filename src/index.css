@@ -1522,7 +1522,7 @@ body {
   }
 }
 
-@media (max-width: 960px) {
+@media screen and (max-width: 960px) {
   .sidebar {
     position: absolute;
     left: 0;
@@ -1581,6 +1581,12 @@ body {
     max-width: 100%;
     min-height: auto;
     padding: 20px 16px;
+  }
+
+  .paper-title-input {
+    font-size: 20px;
+    letter-spacing: 0.4px;
+    min-width: 0;
   }
 
   .half-sheet-container {

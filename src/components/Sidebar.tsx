@@ -30,7 +30,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [showNewMenu, setShowNewMenu] = useState(false);
 
   return (
-    <aside className={`sidebar ${isOpen ? "" : "collapsed"} no-print`}>
+    <aside
+      className={`sidebar ${isOpen ? "" : "collapsed"} no-print`}
+      inert={!isOpen}
+      aria-hidden={!isOpen}
+    >
       <div className="sidebar-header">
         <div className="sidebar-brand">
           <div className="brand-icon">✓</div>

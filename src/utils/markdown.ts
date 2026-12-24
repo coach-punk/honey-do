@@ -35,31 +35,50 @@ function createSection(title: string): TaskSection {
   };
 }
 
+function flattenInline(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function escapeTaskText(text: string): string {
+  return flattenInline(text).replace(/\\/g, "\\\\").replace(/:/g, "\\:");
+}
+
+function unescapeTaskText(text: string): string {
+  return text.replace(/\\(.)/g, "$1");
+}
+
 function parseTaskText(raw: string): Pick<TaskItem, "text" | "dueDate" | "notes"> {
   let text = raw.trim();
   let notes: string | undefined;
   let dueDate: string | undefined;
 
-  const notesMatch = text.match(/\s+notes:\s*(.+)$/i);
+  const notesMatch = text.match(/(?<!\\)\s+notes:\s*(.+)$/i);
   if (notesMatch) {
-    notes = notesMatch[1].trim();
+    notes = unescapeTaskText(notesMatch[1].trim());
     text = text.slice(0, notesMatch.index).trim();
   }
 
-  const dueMatch = text.match(/\s+due:(\d{4}-\d{2}-\d{2})\s*$/i);
+  const dueMatch = text.match(/(?<!\\)\s+due:(.+)\s*$/i);
   if (dueMatch) {
-    dueDate = dueMatch[1];
+    dueDate = unescapeTaskText(dueMatch[1]);
     text = text.slice(0, dueMatch.index).trim();
   }
 
-  return { text, dueDate, notes };
+  return { text: unescapeTaskText(text), dueDate, notes };
 }
 
 function formatTaskLine(task: TaskItem): string {
-  const parts = [`- [${isTaskDone(task) ? "x" : " "}] ${task.text}`];
-  if (task.dueDate) parts.push(`due:${task.dueDate}`);
-  if (task.notes) parts.push(`notes: ${task.notes}`);
+  const parts = [`- [${isTaskDone(task) ? "x" : " "}] ${escapeTaskText(task.text)}`];
+  if (task.dueDate) parts.push(`due:${flattenInline(task.dueDate)}`);
+  if (task.notes) parts.push(`notes: ${flattenInline(task.notes)}`);
   return parts.join(" ");
+}
+
+export function markdownHasImportableContent(list: HoneyDoList, rawText: string): boolean {
+  if (list.sections.some((section) => section.tasks.length > 0 || section.blankLinesCount > 0)) {
+    return true;
+  }
+  return /^###\s+\S/m.test(rawText);
 }
 
 /**
@@ -144,12 +163,6 @@ export function importFromMarkdown(
       continue;
     }
 
-    const subtitleMatch = line.match(/^\*(.+)\*$/);
-    if (subtitleMatch && !sawSectionOrTask(list)) {
-      list.subtitle = subtitleMatch[1].trim();
-      continue;
-    }
-
     const metaMatch = line.match(/^\*\*(Target Date|For|From):\*\*\s*(.*)$/i);
     if (metaMatch) {
       const key = metaMatch[1].toLowerCase();
@@ -157,6 +170,12 @@ export function importFromMarkdown(
       if (key === "target date") list.targetDate = value;
       if (key === "for") list.assignedTo = value;
       if (key === "from") list.assignedBy = value;
+      continue;
+    }
+
+    const subtitleMatch = line.match(/^\*([^*].*)\*$/);
+    if (subtitleMatch && !sawSectionOrTask(list)) {
+      list.subtitle = subtitleMatch[1].trim();
       continue;
     }
 

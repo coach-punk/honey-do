@@ -154,6 +154,7 @@ export function App() {
     const duplicated = duplicateList(target);
     setLists((prev) => [duplicated, ...prev]);
     setActiveListId(duplicated.id);
+    closeSidebarOnNarrowScreen();
   };
 
   const handleDeleteList = (id: string) => {
@@ -278,6 +279,7 @@ export function App() {
     const reassigned = reassignImportedLists(imported);
     setLists((prev) => [...reassigned, ...prev]);
     setActiveListId(reassigned[0].id);
+    closeSidebarOnNarrowScreen();
   };
 
   if (!activeList) return null;

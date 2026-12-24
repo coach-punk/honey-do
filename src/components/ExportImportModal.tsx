@@ -1,6 +1,11 @@
 import React, { useState } from "react";
 import type { HoneyDoList } from "../types";
-import { exportToMarkdown, importFromMarkdown, looksLikeMarkdown } from "../utils/markdown";
+import {
+  exportToMarkdown,
+  importFromMarkdown,
+  looksLikeMarkdown,
+  markdownHasImportableContent,
+} from "../utils/markdown";
 import { parseHoneyDoLists } from "../utils/parseLists";
 import { exportToTodoTxt, importFromTodoTxt } from "../utils/todotxt";
 
@@ -93,35 +98,50 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
     const shouldParseAsMarkdown =
       importFormat === "markdown" || (importFormat === "auto" && looksLikeMarkdown(trimmed));
 
+    let markdownFallback: HoneyDoList | null = null;
     if (shouldParseAsMarkdown) {
       try {
         const imported = importFromMarkdown(trimmed, "IMPORTED MARKDOWN LIST");
-        if (
-          imported.sections.some(
+        if (markdownHasImportableContent(imported, trimmed)) {
+          const hasTasksOrBlanks = imported.sections.some(
             (section) => section.tasks.length > 0 || section.blankLinesCount > 0,
-          )
-        ) {
-          onImport([imported]);
-          onClose();
+          );
+          if (hasTasksOrBlanks || importFormat === "markdown") {
+            onImport([imported]);
+            onClose();
+            return;
+          }
+          markdownFallback = imported;
+        } else if (importFormat === "markdown") {
+          setImportError("No tasks could be parsed from the provided Markdown.");
           return;
         }
-        setImportError("No tasks could be parsed from the provided Markdown.");
-        return;
       } catch (e) {
-        setImportError("Failed to parse Markdown content: " + String(e));
-        return;
+        if (importFormat === "markdown") {
+          setImportError("Failed to parse Markdown content: " + String(e));
+          return;
+        }
       }
     }
 
     try {
       const imported = importFromTodoTxt(trimmed, "IMPORTED TODO.TXT LIST");
-      if (imported && imported.sections.length > 0) {
+      const todoHasTasks = imported.sections.some((section) => section.tasks.length > 0);
+      if (todoHasTasks || (importFormat === "todotxt" && imported.sections.length > 0)) {
         onImport([imported]);
+        onClose();
+      } else if (markdownFallback) {
+        onImport([markdownFallback]);
         onClose();
       } else {
         setImportError("No tasks could be parsed from the provided text.");
       }
     } catch (e) {
+      if (markdownFallback) {
+        onImport([markdownFallback]);
+        onClose();
+        return;
+      }
       setImportError("Failed to parse Todo.txt content: " + String(e));
     }
   };
