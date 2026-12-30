@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import type { HoneyDoList, TaskItem, TaskFilter } from "../types";
+import { applyPrintPageStyle } from "../utils/printPage";
 import { SectionBlock } from "./SectionBlock";
 
 interface PaperSheetProps {
@@ -28,6 +29,10 @@ export const PaperSheet: React.FC<PaperSheetProps> = ({
   onUpdateBlankLines,
 }) => {
   const [halfSheetMode, setHalfSheetMode] = useState<"split" | "twin">("split");
+
+  useEffect(() => {
+    applyPrintPageStyle(list.paperSize, list.layoutMode);
+  }, [list.paperSize, list.layoutMode]);
 
   const formatClass =
     list.layoutMode === "half-sheet-2up"

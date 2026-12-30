@@ -94,15 +94,15 @@ function mountHarness(props: HarnessProps): HTMLDivElement {
   return container;
 }
 
-function getTaskInputs(host: HTMLElement): HTMLInputElement[] {
-  return Array.from(host.querySelectorAll<HTMLInputElement>("input.task-text-input"));
+function getTaskInputs(host: HTMLElement): HTMLTextAreaElement[] {
+  return Array.from(host.querySelectorAll<HTMLTextAreaElement>("textarea.task-text-input"));
 }
 
 function ignoreSectionEvent() {
   return;
 }
 
-function pressKey(input: HTMLInputElement, key: string) {
+function pressKey(input: HTMLTextAreaElement, key: string) {
   act(() => {
     input.focus();
     input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));

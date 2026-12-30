@@ -73,7 +73,7 @@ export function exportToTodoTxt(list: HoneyDoList): string {
       }
 
       // 3. Task text
-      parts.push(task.text.trim());
+      parts.push(task.text.replace(/\s+/g, " ").trim());
 
       // 4. Section project tag (+ProjectName)
       parts.push(`+${projectTag}`);
